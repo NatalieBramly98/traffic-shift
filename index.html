@@ -60,6 +60,7 @@
               <label class="seg"><input type="radio" name="ctrl" value="webster"><span>Webster</span></label>
               <label class="seg"><input type="radio" name="ctrl" value="actuated"><span>Actuated</span></label>
               <label class="seg"><input type="radio" name="ctrl" value="maxpressure"><span>Max-pressure</span></label>
+              <label class="seg"><input type="radio" name="ctrl" value="ea"><span>EA</span></label>
             </div>
             <p class="desc" id="ctrlDesc"></p>
           </fieldset>
@@ -70,8 +71,8 @@
           </div>
           <div><label class="lbl" for="scen">תרחיש תנועה</label><select id="scen"></select><p class="note" id="scenDesc"></p></div>
           <div>
-            <label class="lbl" for="seed">זרע התנועה (אותו זרע = אותה תנועה בדיוק)</label>
-            <div class="seedrow"><input id="seed" type="number" min="1" max="999" value="11" inputmode="numeric"><button id="seedRand" type="button">זרע אקראי</button></div>
+            <label class="lbl" for="seed">מספר תנועה (כל מספר יוצר תנועה אחרת. אותו מספר = אותה תנועה בדיוק)</label>
+            <div class="seedrow"><input id="seed" type="number" min="1" max="999" value="11" inputmode="numeric"><button id="seedRand" type="button">מספר אקראי</button></div>
           </div>
           <fieldset>
             <legend>מהירות</legend>
@@ -93,7 +94,7 @@
           <h2>אתם מול האלגוריתמים</h2>
           <div class="verdictRow"><p class="verdict" id="verdict"></p><div id="starsRow"></div></div>
           <div class="bars" id="bars"></div>
-          <p class="note">מכוניות שיצאו מהרשת בדקה. כל האלגוריתמים רצו על אותה תנועה בדיוק (אותו זרע).</p>
+          <p class="note">מכוניות שיצאו מהרשת בדקה. כל האלגוריתמים רצו על אותה תנועה בדיוק (אותו מספר תנועה).</p>
           <h3>מכוניות שיצאו מהרשת לאורך הסיבוב</h3>
           <canvas id="cumChart" class="chart" role="img" aria-label="גרף מצטבר של מכוניות שיצאו מהרשת לאורך הזמן"></canvas>
           <div class="legend" id="legend"></div>
@@ -105,7 +106,7 @@
           <p class="note" id="histEmpty">עוד לא שיחקתם סיבוב.</p>
           <div class="tablewrap">
             <table id="histTable" hidden>
-              <thead><tr><th>עיר</th><th>תרחיש</th><th>זרע</th><th class="num">מכוניות בדקה</th><th>כוכבים</th></tr></thead>
+              <thead><tr><th>עיר</th><th>תרחיש</th><th>מספר תנועה</th><th class="num">מכוניות בדקה</th><th>כוכבים</th></tr></thead>
               <tbody id="histBody"></tbody>
             </table>
           </div>
@@ -119,7 +120,7 @@
   <!-- ================= BENCHMARK ================= -->
   <main id="view-bench" class="view" hidden>
     <section class="card wide">
-      <h2>בנצ׳מרק: ארבעת האלגוריתמים על 30 זרעים</h2>
+      <h2>בנצ׳מרק: חמשת האלגוריתמים על 30 תנועות שונות</h2>
       <p class="note" id="benchMeta"></p>
       <p class="note" id="benchMissing" hidden>קובץ התוצאות <code>results/benchmark.js</code> לא נמצא. להרצה: <code>npm run bench</code>.</p>
       <div id="benchBody">
@@ -133,7 +134,7 @@
           <thead><tr><th>אלגוריתם</th><th class="num">ממוצע</th><th class="num">רווח סמך</th><th class="num">חציון</th><th class="num">המתנה ממוצעת (שנ׳)</th><th class="num">החלפות</th><th class="num">עיכוב אמבולנס (שנ׳)</th></tr></thead>
           <tbody id="benchTable"></tbody>
         </table></div>
-        <h3>מבחן Wilcoxon לזוגות (אותם זרעים)</h3>
+        <h3>מבחן Wilcoxon לזוגות (אותן תנועות)</h3>
         <div class="tablewrap"><table>
           <thead><tr><th>השוואה</th><th class="num">p</th><th>מסקנה (α = 0.05)</th></tr></thead>
           <tbody id="benchTests"></tbody>
@@ -158,16 +159,17 @@
         <li>העיר היא רשת של צמתים (עד שישה). בכל כביש יש נתיב אחד לכל כיוון, והמכוניות ממשיכות ישר.</li>
         <li>לוחצים על צומת (או על מקש 1–6) כדי להחליף בין צפון–דרום למזרח–מערב. כל החלפה עולה 3 שניות צהוב ו־1.5 שניות אדום לכולם, ולכן החלפות מיותרות עולות במכוניות. אי אפשר להחליף לפני 8 שניות ירוק, והבקשה נשמרת עד אז.</li>
         <li>הניקוד הוא מכוניות שיצאו מהרשת בדקה. מכוניות שמחכות מחוץ לרשת כי הכניסה מלאה לא נספרות.</li>
-        <li>כל תרחיש וזרע קובעים תנועה זהה בדיוק, לשחקן ולכל האלגוריתמים. כך ההשוואה הוגנת, ואפשר לחזור על אותה תנועה ולהשתפר.</li>
-        <li>בתרחיש האמבולנס נכנס רכב חירום בשנייה 35. האלגוריתמים לא מכירים אמבולנסים, ואתם כן: זה המקום שבו שחקן יכול לעקוף אותם.</li>
+        <li>כל תרחיש ומספר תנועה קובעים תנועה זהה בדיוק, לשחקן ולכל האלגוריתמים. כך ההשוואה הוגנת, ואפשר לחזור על אותה תנועה ולהשתפר.</li>
+        <li>בתרחיש האמבולנס נכנס רכב חירום בשנייה 35. ארבעת האלגוריתמים הקלאסיים לא מכירים אמבולנסים, ואתם כן: זה המקום שבו שחקן יכול לעקוף אותם. ה־EA קיבל את האמבולנס כתכונה, אבל המשקולות שהתפתחו לה כמעט לא משפיעות (בדקנו: בלעדיהן העיכוב משתנה בפחות משנייה).</li>
       </ul>
 
       <h3>האלגוריתמים להשוואה</h3>
       <ul>
-        <li><b>Fixed-time:</b> אותו זמן ירוק לכל כיוון, בלי קשר לתנועה. הזמן כוונן על זרעי אימון נפרדים.</li>
+        <li><b>Fixed-time:</b> אותו זמן ירוק לכל כיוון, בלי קשר לתנועה. הזמן כוונן על תנועות אימון נפרדות.</li>
         <li><b>Webster:</b> מחזור ופיצול ירוק לפי נוסחת Webster מהביקוש הממוצע בכל צומת.</li>
         <li><b>Actuated:</b> חיישן לפני קו העצירה מאריך ירוק כל עוד מגיעות מכוניות, ומחליף כשנוצר רווח והכיוון השני מחכה.</li>
         <li><b>Max-pressure:</b> מגישה מהמחקר על בקרת רמזורים (Varaiya, 2013): בוחר את הכיוון שבו הפער בין המכוניות שמחכות לפני הצומת למכוניות שבקטע שאחריו גדול יותר.</li>
+        <li><b>EA (אלגוריתם אבולוציוני):</b> כלל החלטה עם 7 משקולות (כמה מכוניות מחכות בכל כיוון, הלחץ, כמה זמן הירוק דולק, ואם אמבולנס מגיע). המשקולות נמצאו באלגוריתם גנטי: אוכלוסייה של 24 סטים אקראיים, בכל דור נבחרים הטובים לפי מכוניות בדקה על תנועות אימון (מספרים 101–200), מכלאים ומשנים קצת, ואחרי 40 דורות נשאר הכלל הטוב ביותר. הבנצ׳מרק משתמש במספרי תנועה אחרים (1–30) שה־EA לא ראה. זה אלגוריתם שלנו, בניגוד לארבעת הקלאסיים. הוא לא לומד מהשחקן: הוא נמצא לפני המשחק, בהרצת `experiments/evolve.js`.</li>
       </ul>
 
       <h3>מה המודל לא כולל</h3>
@@ -180,6 +182,7 @@
 </div>
 
 <script src="src/sim/core.js"></script>
+<script src="src/sim/ea-genome.js"></script>
 <script src="src/sim/controllers.js"></script>
 <script src="src/sim/stats.js"></script>
 <script src="src/sim/runner.js"></script>
