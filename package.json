@@ -1,0 +1,15 @@
+{
+  "name": "traffic-shift",
+  "version": "1.0.0",
+  "description": "Traffic Shift: a traffic-light control game. Play the control room and compare your result with Fixed-time, Webster, Actuated and Max-pressure.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "bench": "node experiments/benchmark.js",
+    "tune": "node experiments/tune.js",
+    "analyze": "node experiments/analyze-human.js",
+    "build": "node scripts/build-single-file.js",
+    "serve": "python3 -m http.server 8080"
+  }
+}

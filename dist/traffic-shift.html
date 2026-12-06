@@ -1,0 +1,1727 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic Shift</title>
+<meta name="description" content="משחק בקרת רמזורים: נהלו עיר קטנה בזמן אמת והשוו את התוצאה שלכם לאלגוריתמים של בקרת תנועה.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&family=Heebo:wght@400;500;700&display=swap">
+<style>
+/* Traffic Shift - control-room console. Light and dark themes via CSS variables. */
+:root {
+  --bg: #F2F4F1; --surface: #FFFFFF; --fg: #18211E; --muted: #55625C; --line: #D9DED9;
+  --accent: #18694F; --accent-soft: #E1EFE9; --go: #2E9E5B; --stop: #C94B38; --amber: #D69A1E; --car: #2F5E8C;
+  --display: "Frank Ruhl Libre", "David Libre", Georgia, serif;
+  --body: "Heebo", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1412; --surface: #161E1B; --fg: #E8EEEB; --muted: #96A59E; --line: #28332F;
+    --accent: #55C4A0; --accent-soft: #15302A; --go: #4CC27C; --stop: #E36A57; --amber: #E8B24A; --car: #7FB0E0;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1412; --surface: #161E1B; --fg: #E8EEEB; --muted: #96A59E; --line: #28332F;
+  --accent: #55C4A0; --accent-soft: #15302A; --go: #4CC27C; --stop: #E36A57; --amber: #E8B24A; --car: #7FB0E0;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font-family: var(--body); font-size: 16px; line-height: 1.55;
+  padding: 22px max(16px, env(safe-area-inset-right, 0px)) 48px max(16px, env(safe-area-inset-left, 0px));
+}
+.app { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+h1, h2, h3 { font-family: var(--display); margin: 0; line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 900; direction: ltr; text-align: right; }
+h2 { font-size: 20px; font-weight: 700; }
+h3 { font-size: 16px; font-weight: 700; font-family: var(--body); }
+p { margin: 0; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; direction: ltr; unicode-bidi: embed; }
+a { color: var(--accent); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.eyebrow { font-size: 12px; letter-spacing: .07em; color: var(--accent); font-weight: 700; }
+.sub { color: var(--muted); max-width: 70ch; }
+.note { font-size: 13px; color: var(--muted); }
+
+.top { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: flex-end; justify-content: space-between; }
+.brand { display: flex; flex-direction: column; gap: 6px; flex: 1 1 420px; }
+.tabs { display: flex; gap: 6px; }
+.tabs button { padding: 8px 18px; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; align-items: start; }
+@media (max-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.card.wide { padding: 20px; }
+aside { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+.hud { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; }
+.stat { background: var(--bg); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; }
+.stat span { font-size: 12px; color: var(--muted); }
+.stat b { font-family: var(--display); font-size: 26px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.stat.key { background: var(--accent-soft); }
+.stat.amb b { color: var(--stop); }
+
+.canvaswrap { position: relative; margin: 0 auto; max-width: 100%; border-radius: 8px; overflow: hidden; background: #6d8250; }
+canvas { display: block; touch-action: manipulation; }
+.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 16px; background: color-mix(in srgb, var(--bg) 66%, transparent); }
+.overlay .big { font-family: var(--display); font-size: 32px; font-weight: 900; }
+.overlay p { max-width: 38ch; }
+.ambBanner { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: var(--stop); color: #fff; font-weight: 700; padding: 6px 16px; border-radius: 18px; font-size: 15px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.hint { font-size: 14px; color: var(--muted); }
+
+button { font: inherit; font-size: 15px; font-weight: 700; border-radius: 8px; padding: 9px 16px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, select:focus-visible, input:focus-visible, .seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+legend, .lbl { font-size: 13px; font-weight: 700; color: var(--muted); padding: 0; margin-bottom: 4px; display: block; }
+.segs { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.seg span { display: block; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; font-weight: 500; }
+.seg input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 700; }
+select, input[type=number] { font: inherit; font-size: 15px; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; width: 100%; }
+.seedrow { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.row2.narrow { max-width: 560px; }
+.desc { font-size: 14px; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+
+.verdictRow { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.verdict { font-size: 15px; font-weight: 500; }
+.stars { font-size: 26px; letter-spacing: 2px; white-space: nowrap; direction: ltr; }
+.stars .on { color: var(--amber); }
+.stars .off { color: var(--line); }
+#ovStars .stars { font-size: 40px; }
+
+.bars { display: flex; flex-direction: column; gap: 10px; }
+.bar { display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 8px; align-items: baseline; font-size: 14px; }
+.bar .rk { font-family: var(--display); font-weight: 900; color: var(--muted); }
+.bar .track { grid-column: 2 / -1; height: 12px; border-radius: 6px; background: var(--bg); overflow: hidden; display: block; }
+.bar .fill { display: block; height: 100%; border-radius: 6px; }
+.bar small { grid-column: 2 / -1; color: var(--muted); font-size: 12px; }
+.bar b { font-variant-numeric: tabular-nums; }
+.bar.me .nm, .bar.me b { color: var(--accent); font-weight: 700; }
+.chart { width: 100%; height: 190px; display: block; direction: ltr; }
+.chart.tall { height: 280px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: start; }
+th { font-size: 12px; color: var(--muted); font-weight: 700; background: var(--bg); }
+td.num, th.num { text-align: end; font-variant-numeric: tabular-nums; }
+tr.best td { font-weight: 700; color: var(--accent); }
+td.sig { color: var(--accent); font-weight: 700; }
+
+.prose { gap: 14px; }
+.prose p, .prose li { max-width: 75ch; }
+.prose ul { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: 6px; }
+.prose h3 { margin-top: 8px; font-size: 18px; font-family: var(--display); }
+
+.chip { display: inline-block; background: var(--bg); border-radius: 12px; padding: 1px 9px; margin: 3px 2px 0 0; font-size: 12px; font-variant-numeric: tabular-nums; }
+.chip.me { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="eyebrow">נושאים ביישומים של מדעי המחשב · פרויקט תוכנה</div>
+      <h1>Traffic Shift</h1>
+      <p class="sub">אתם חדר הבקרה של עיר קטנה: החליפו רמזורים בזמן אמת, העבירו כמה שיותר מכוניות בדקה, והשוו את התוצאה לאלגוריתמים שמשמשים היום לבקרת תנועה.</p>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="אזורי האתר">
+      <button role="tab" id="tab-play" aria-selected="true" type="button">משחק</button>
+      <button role="tab" id="tab-bench" aria-selected="false" tabindex="-1" type="button">בנצ׳מרק</button>
+      <button role="tab" id="tab-about" aria-selected="false" tabindex="-1" type="button">אודות</button>
+    </nav>
+  </header>
+  <p id="live" class="sr" aria-live="polite"></p>
+
+  <!-- ================= PLAY ================= -->
+  <main id="view-play" class="view">
+    <div class="layout">
+      <section class="card stage" aria-label="מפת הצמתים">
+        <div class="hud">
+          <div class="stat"><span>זמן שנותר</span><b id="sTime">2:00</b></div>
+          <div class="stat"><span>מכוניות שעברו</span><b id="sCars">0</b></div>
+          <div class="stat key"><span>מכוניות בדקה</span><b id="sThr">—</b></div>
+          <div class="stat"><span>המתנה ממוצעת</span><b id="sWait">—</b></div>
+          <div class="stat"><span>ממתינות כעת</span><b id="sQ">0</b></div>
+          <div class="stat amb" id="statAmb" hidden><span>עיכוב אמבולנס</span><b id="sAmb">—</b></div>
+        </div>
+        <div class="canvaswrap" id="wrap">
+          <canvas id="cv" role="img" aria-label="מפת צמתים עם מכוניות ורמזורים"></canvas>
+          <div class="ambBanner" id="ambBanner" hidden>אמבולנס בדרך: פנו לו את הציר</div>
+          <div class="overlay" id="overlay">
+            <div class="big" id="ovTitle">מוכנים?</div>
+            <div id="ovStars"></div>
+            <p id="ovText"></p>
+            <button class="primary" id="ovBtn" type="button">התחל סיבוב</button>
+          </div>
+        </div>
+        <p class="hint" id="hint"></p>
+      </section>
+
+      <aside>
+        <section class="card" aria-label="הגדרות">
+          <h2>הגדרות הסיבוב</h2>
+          <fieldset>
+            <legend>מי שולט ברמזורים</legend>
+            <div class="segs">
+              <label class="seg"><input type="radio" name="ctrl" value="human" checked><span>אתם</span></label>
+              <label class="seg"><input type="radio" name="ctrl" value="fixed"><span>Fixed-time</span></label>
+              <label class="seg"><input type="radio" name="ctrl" value="webster"><span>Webster</span></label>
+              <label class="seg"><input type="radio" name="ctrl" value="actuated"><span>Actuated</span></label>
+              <label class="seg"><input type="radio" name="ctrl" value="maxpressure"><span>Max-pressure</span></label>
+            </div>
+            <p class="desc" id="ctrlDesc"></p>
+          </fieldset>
+          <div class="row2">
+            <div><label class="lbl" for="level">גודל העיר</label><select id="level"></select></div>
+            <div><label class="lbl" for="dur">אורך סיבוב</label>
+              <select id="dur"><option value="60">דקה</option><option value="120" selected>2 דקות</option><option value="180">3 דקות</option></select></div>
+          </div>
+          <div><label class="lbl" for="scen">תרחיש תנועה</label><select id="scen"></select><p class="note" id="scenDesc"></p></div>
+          <div>
+            <label class="lbl" for="seed">זרע התנועה (אותו זרע = אותה תנועה בדיוק)</label>
+            <div class="seedrow"><input id="seed" type="number" min="1" max="999" value="11" inputmode="numeric"><button id="seedRand" type="button">זרע אקראי</button></div>
+          </div>
+          <fieldset>
+            <legend>מהירות</legend>
+            <div class="segs">
+              <label class="seg"><input type="radio" name="speed" value="0.5"><span>0.5×</span></label>
+              <label class="seg"><input type="radio" name="speed" value="1" checked><span>1×</span></label>
+              <label class="seg"><input type="radio" name="speed" value="2"><span>2×</span></label>
+              <label class="seg"><input type="radio" name="speed" value="4"><span>4×</span></label>
+            </div>
+          </fieldset>
+          <div class="btns">
+            <button class="primary" id="bStart" type="button">התחל סיבוב</button>
+            <button id="bPause" type="button" disabled>השהה</button>
+            <button id="bReset" type="button">איפוס</button>
+          </div>
+        </section>
+
+        <section class="card" aria-label="השוואה לאלגוריתמים">
+          <h2>אתם מול האלגוריתמים</h2>
+          <div class="verdictRow"><p class="verdict" id="verdict"></p><div id="starsRow"></div></div>
+          <div class="bars" id="bars"></div>
+          <p class="note">מכוניות שיצאו מהרשת בדקה. כל האלגוריתמים רצו על אותה תנועה בדיוק (אותו זרע).</p>
+          <h3>מכוניות שיצאו מהרשת לאורך הסיבוב</h3>
+          <canvas id="cumChart" class="chart" role="img" aria-label="גרף מצטבר של מכוניות שיצאו מהרשת לאורך הזמן"></canvas>
+          <div class="legend" id="legend"></div>
+          <p class="note" id="ambLine" hidden></p>
+        </section>
+
+        <section class="card" aria-label="הסיבובים שלי">
+          <h2>הסיבובים שלי</h2>
+          <p class="note" id="histEmpty">עוד לא שיחקתם סיבוב.</p>
+          <div class="tablewrap">
+            <table id="histTable" hidden>
+              <thead><tr><th>עיר</th><th>תרחיש</th><th>זרע</th><th class="num">מכוניות בדקה</th><th>כוכבים</th></tr></thead>
+              <tbody id="histBody"></tbody>
+            </table>
+          </div>
+          <div class="btns"><button id="bExport" type="button">ייצוא הסיבובים (JSON)</button><button id="bClear" type="button">נקה</button></div>
+          <p class="note">הכוכבים לפי דירוג מול האלגוריתמים בתנועה זהה: כוכב על עקיפת הנמוך מביניהם, שני כוכבים על עקיפת השני מלמעלה, שלושה על ניצחון על כולם.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- ================= BENCHMARK ================= -->
+  <main id="view-bench" class="view" hidden>
+    <section class="card wide">
+      <h2>בנצ׳מרק: ארבעת האלגוריתמים על 30 זרעים</h2>
+      <p class="note" id="benchMeta"></p>
+      <p class="note" id="benchMissing" hidden>קובץ התוצאות <code>results/benchmark.js</code> לא נמצא. להרצה: <code>npm run bench</code>.</p>
+      <div id="benchBody">
+        <div class="row2 narrow">
+          <div><label class="lbl" for="benchLevel">גודל העיר</label><select id="benchLevel"></select></div>
+          <div><label class="lbl" for="benchScen">תרחיש</label><select id="benchScen"></select></div>
+        </div>
+        <h3>מכוניות בדקה: ממוצע ורווח סמך 95%</h3>
+        <canvas id="benchChart" class="chart tall" role="img" aria-label="עמודות של מכוניות בדקה לכל אלגוריתם"></canvas>
+        <div class="tablewrap"><table>
+          <thead><tr><th>אלגוריתם</th><th class="num">ממוצע</th><th class="num">רווח סמך</th><th class="num">חציון</th><th class="num">המתנה ממוצעת (שנ׳)</th><th class="num">החלפות</th><th class="num">עיכוב אמבולנס (שנ׳)</th></tr></thead>
+          <tbody id="benchTable"></tbody>
+        </table></div>
+        <h3>מבחן Wilcoxon לזוגות (אותם זרעים)</h3>
+        <div class="tablewrap"><table>
+          <thead><tr><th>השוואה</th><th class="num">p</th><th>מסקנה (α = 0.05)</th></tr></thead>
+          <tbody id="benchTests"></tbody>
+        </table></div>
+        <h3>סיכום על כל 16 צירופי עיר ותרחיש</h3>
+        <div class="tablewrap"><table>
+          <thead><tr><th>אלגוריתם</th><th class="num">ניצחונות</th><th class="num">דירוג ממוצע (1 = הטוב)</th></tr></thead>
+          <tbody id="benchOverall"></tbody>
+        </table></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= ABOUT ================= -->
+  <main id="view-about" class="view" hidden>
+    <section class="card wide prose">
+      <h2>על הפרויקט</h2>
+      <p>Traffic Shift הוא פרויקט תוכנה במסגרת הקורס "נושאים ביישומים של מדעי המחשב". המטרה: להבין עד כמה בן אדם שמחליף רמזורים בזמן אמת מתקרב לאלגוריתמים של בקרת תנועה שקיימים היום, ובאילו מצבים הוא מקדים אותם.</p>
+
+      <h3>איך משחקים</h3>
+      <ul>
+        <li>העיר היא רשת של צמתים (עד שישה). בכל כביש יש נתיב אחד לכל כיוון, והמכוניות ממשיכות ישר.</li>
+        <li>לוחצים על צומת (או על מקש 1–6) כדי להחליף בין צפון–דרום למזרח–מערב. כל החלפה עולה 3 שניות צהוב ו־1.5 שניות אדום לכולם, ולכן החלפות מיותרות עולות במכוניות. אי אפשר להחליף לפני 8 שניות ירוק, והבקשה נשמרת עד אז.</li>
+        <li>הניקוד הוא מכוניות שיצאו מהרשת בדקה. מכוניות שמחכות מחוץ לרשת כי הכניסה מלאה לא נספרות.</li>
+        <li>כל תרחיש וזרע קובעים תנועה זהה בדיוק, לשחקן ולכל האלגוריתמים. כך ההשוואה הוגנת, ואפשר לחזור על אותה תנועה ולהשתפר.</li>
+        <li>בתרחיש האמבולנס נכנס רכב חירום בשנייה 35. האלגוריתמים לא מכירים אמבולנסים, ואתם כן: זה המקום שבו שחקן יכול לעקוף אותם.</li>
+      </ul>
+
+      <h3>האלגוריתמים להשוואה</h3>
+      <ul>
+        <li><b>Fixed-time:</b> אותו זמן ירוק לכל כיוון, בלי קשר לתנועה. הזמן כוונן על זרעי אימון נפרדים.</li>
+        <li><b>Webster:</b> מחזור ופיצול ירוק לפי נוסחת Webster מהביקוש הממוצע בכל צומת.</li>
+        <li><b>Actuated:</b> חיישן לפני קו העצירה מאריך ירוק כל עוד מגיעות מכוניות, ומחליף כשנוצר רווח והכיוון השני מחכה.</li>
+        <li><b>Max-pressure:</b> מגישה מהמחקר על בקרת רמזורים (Varaiya, 2013): בוחר את הכיוון שבו הפער בין המכוניות שמחכות לפני הצומת למכוניות שבקטע שאחריו גדול יותר.</li>
+      </ul>
+
+      <h3>מה המודל לא כולל</h3>
+      <p>פניות, הולכי רגל, מעבר נתיבים ורמזורים שמתואמים ביניהם. הסימולטור דטרמיניסטי ופשוט בכוונה, כדי שאפשר יהיה להריץ אלפי ריצות לבנצ׳מרק ולהשוות הוגן. פרטים מלאים ב־README של הפרויקט.</p>
+
+      <h3>הקוד</h3>
+      <p>כל הקוד, הבדיקות והניסויים נמצאים בריפו של הפרויקט ב־GitHub: <a href="https://github.com/NatalieBramly98/traffic-shift">github.com/NatalieBramly98/traffic-shift</a>.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+/**
+ * Traffic Shift - simulation core.
+ *
+ * A small, deterministic, discrete-time traffic simulator:
+ *  - a grid of signalised intersections (R rows x C columns), one lane per direction,
+ *  - cars follow the car ahead and obey the lights,
+ *  - demand is Poisson per entry lane, pre-generated from a seed so every controller
+ *    (and every human round) sees exactly the same traffic,
+ *  - controllers (or the human) only decide when to request a light switch.
+ *
+ * The file is written as a UMD module so the same code runs in the browser (global `TS.core`)
+ * and in Node (the tests and the experiments).
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else { root.TS = root.TS || {}; root.TS.core = factory(); }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ---------- seeded random numbers ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  // ---------- parameters (SI units: metres, seconds) ----------
+  const CFG = Object.freeze({
+    D: 160,          // distance between neighbouring intersection centres
+    E: 90,           // length of the entry / exit stubs
+    box: 18,         // intersection box size (stop line sits at its edge)
+    laneOff: 4.5,    // lane centre offset from the road centre line
+    len: 4.5,        // car length
+    vmax: 13.9,      // free speed, 50 km/h
+    acc: 2.5,        // acceleration
+    decB: 3.0,       // comfortable deceleration (used for planning stops)
+    decY: 3.5,       // deceleration drivers accept when the light turns yellow
+    decMax: 7.0,     // emergency braking limit
+    minGap: 2.0,     // standstill gap
+    yellow: 3.0,     // 50 km/h roads
+    allred: 1.5,     // everybody red while the box clears
+    minGreen: 8.0,   // a green must last at least this long before it can be switched
+    dt: 0.1,
+    detRange: 120,   // how far upstream controllers can "see" cars
+    ambVmax: 18,     // ambulance free speed
+    ambLen: 6
+  });
+
+  // ---------- demand scenarios ----------
+  // rate(lane, t) = arrivals per second on one entry lane. `max` bounds it (for thinning).
+  const SCENARIOS = {
+    normal: {
+      name: 'שעת פעילות רגילה',
+      desc: 'עומס בינוני ושווה בכל הכיוונים.',
+      max: 0.2, events: [],
+      rate: function () { return 0.15; }
+    },
+    rush: {
+      name: 'שעת שיא: עומס בציר צפון–דרום',
+      desc: 'הציר האנכי עמוס כמעט פי שניים מהציר האופקי.',
+      max: 0.3, events: [],
+      rate: function (l) { return l.axis === 0 ? 0.26 : 0.13; }
+    },
+    event: {
+      name: 'סיום משחק: גל מהמזרח',
+      desc: 'בין שנייה 25 לשנייה 75 מגיע גל חזק של מכוניות מהמזרח.',
+      max: 0.45, events: [],
+      rate: function (l, t) { return (l.axis === 1 && l.dir === -1 && t >= 25 && t < 75) ? 0.42 : 0.12; }
+    },
+    emergency: {
+      name: 'אמבולנס בשעת עומס',
+      desc: 'תנועה צפופה, ובשנייה 35 נכנס אמבולנס שחייב לעבור. האלגוריתמים לא מכירים אמבולנסים, ואתם כן.',
+      max: 0.25, events: [{ type: 'ambulance', t: 35 }],
+      rate: function () { return 0.18; }
+    }
+  };
+
+  const LEVELS = {
+    '1x1': { R: 1, C: 1, name: 'צומת אחד' },
+    '1x2': { R: 1, C: 2, name: 'שני צמתים' },
+    '2x2': { R: 2, C: 2, name: 'רשת 2×2' },
+    '2x3': { R: 2, C: 3, name: 'רשת 2×3 (שישה צמתים)' }
+  };
+
+  // ---------- network ----------
+  // axis 0 = north-south (vertical roads), axis 1 = east-west (horizontal roads).
+  // Every lane is a 1-D track; `s` is the distance of a car's front bumper from the lane start.
+  function buildNetwork(R, C) {
+    const D = CFG.D, E = CFG.E, half = CFG.box / 2;
+    const inters = [], lanes = [];
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      inters.push({
+        id: r * C + c, r: r, c: c, x: E + c * D, y: E + r * D,
+        axis: 0, phase: 'G', timer: 0, greenT: 0, req: false, lastDet: 0,
+        inLanes: [[], []], cfg: {}
+      });
+    }
+    function addLane(kind, idx, dir) {
+      const n = kind === 'H' ? C : R;
+      const len = (n - 1) * D + 2 * E;
+      const axis = kind === 'H' ? 1 : 0;
+      const lane = { id: lanes.length, kind: kind, idx: idx, dir: dir, axis: axis, len: len, stops: [], cars: [], pend: [], arr: [], ai: 0 };
+      for (let k = 0; k < n; k++) {
+        const center = dir === 1 ? E + k * D : len - (E + k * D);
+        const inter = kind === 'H' ? inters[idx * C + k] : inters[k * C + idx];
+        const st = { s: center - half, center: center, inter: inter };
+        lane.stops.push(st);
+        inter.inLanes[axis].push({ lane: lane, st: st });
+      }
+      lane.stops.sort(function (a, b) { return a.s - b.s; });
+      lanes.push(lane);
+    }
+    for (let r = 0; r < R; r++) { addLane('H', r, 1); addLane('H', r, -1); }
+    for (let c = 0; c < C; c++) { addLane('V', c, 1); addLane('V', c, -1); }
+    return { R: R, C: C, inters: inters, lanes: lanes, W: (C - 1) * D + 2 * E, H: (R - 1) * D + 2 * E };
+  }
+
+  // Poisson arrivals by thinning, from a per-lane seeded stream.
+  function genArrivals(lane, scen, T, seed, idx) {
+    const rnd = mulberry32(seed * 7919 + idx * 104729 + 1);
+    const out = [];
+    let t = 0;
+    for (;;) {
+      t += -Math.log(1 - rnd()) / scen.max;
+      if (t > T) break;
+      if (rnd() < scen.rate(lane, t) / scen.max) out.push(t);
+    }
+    return out;
+  }
+
+  // 'G' | 'Y' | 'R' as seen by traffic on the given axis
+  function lightState(inter, axis) {
+    if (inter.phase === 'R') return 'R';
+    if (inter.axis !== axis) return 'R';
+    return inter.phase;
+  }
+
+  // cars approaching a stop line: n = all within range, q = standing/slow ones
+  function approach(lane, st, range) {
+    let n = 0, q = 0;
+    for (const c of lane.cars) {
+      if (c.s <= st.s && c.s >= st.s - range) { n++; if (c.v < 2) q++; }
+    }
+    return { n: n, q: q };
+  }
+  // cars on the road section just after the intersection
+  function outCount(lane, st, range) {
+    let n = 0;
+    const from = st.s + CFG.box;
+    for (const c of lane.cars) if (c.s > from && c.s <= from + range) n++;
+    return n;
+  }
+
+  // ---------- the simulation ----------
+  /**
+   * options: { level | R,C, scen, seed, duration, controller }
+   * controller: null (human) or { init?(sim), decide(sim, intersection) -> boolean }
+   */
+  function makeSim(o) {
+    const L = o.level ? LEVELS[o.level] : { R: o.R, C: o.C };
+    const net = buildNetwork(L.R, L.C);
+    const scen = SCENARIOS[o.scen];
+    const s = {
+      n: 0, t: 0, net: net, scen: scen, scenKey: o.scen, seed: o.seed, duration: o.duration,
+      exited: 0, totalWait: 0, exits: [], cum: [0], nextId: 1,
+      controller: o.controller || null,
+      overlaps: 0, redRuns: 0, switches: 0, log: [], amb: null,
+      events: (scen.events || []).map(function (e) { return { type: e.type, t: e.t, done: false }; })
+    };
+    net.lanes.forEach(function (l, i) { l.arr = genArrivals(l, scen, o.duration, o.seed, i); });
+    s.arrivalsTotal = net.lanes.reduce(function (a, l) { return a + l.arr.length; }, 0);
+    if (s.controller && s.controller.init) s.controller.init(s);
+
+    // A switch can only be requested while a green is running; it fires once minGreen has elapsed.
+    s.requestSwitch = function (inter, source) {
+      if (inter.phase !== 'G') return false;
+      inter.req = true;
+      if (source === 'human') {
+        const q = [0, 0];
+        for (let a = 0; a < 2; a++) for (const x of inter.inLanes[a]) q[a] += approach(x.lane, x.st, CFG.detRange).q;
+        s.log.push({ t: +s.t.toFixed(1), i: inter.id, from: inter.axis, greenT: +inter.greenT.toFixed(1), queues: q });
+      }
+      return true;
+    };
+
+    s.step = function () {
+      const dt = CFG.dt;
+      s.n++; s.t = s.n * dt;
+
+      // lights
+      for (const i of net.inters) {
+        if (i.phase === 'G') { i.greenT += dt; }
+        else if (i.phase === 'Y') { i.timer -= dt; if (i.timer <= 0) { i.phase = 'R'; i.timer = CFG.allred; } }
+        else { i.timer -= dt; if (i.timer <= 0) { i.axis = 1 - i.axis; i.phase = 'G'; i.greenT = 0; i.timer = 0; } }
+      }
+      if (s.controller) {
+        for (const i of net.inters) if (s.controller.decide(s, i)) i.req = true;
+      }
+      for (const i of net.inters) {
+        if (i.req && i.phase === 'G' && i.greenT >= CFG.minGreen) { i.phase = 'Y'; i.timer = CFG.yellow; i.req = false; s.switches++; }
+        else if (i.req && i.phase !== 'G') { i.req = false; }
+      }
+
+      // scripted events (ambulance)
+      for (const e of s.events) {
+        if (!e.done && s.t >= e.t) {
+          e.done = true;
+          if (e.type === 'ambulance') {
+            const lane = net.lanes[0];
+            lane.pend.unshift({ t: s.t, amb: true });
+            s.amb = { tin: s.t, tout: null, delay: null, freeFlow: lane.len / CFG.ambVmax };
+          }
+        }
+      }
+
+      for (const lane of net.lanes) {
+        // arrivals and entry
+        while (lane.ai < lane.arr.length && lane.arr[lane.ai] <= s.t) { lane.pend.push({ t: lane.arr[lane.ai], amb: false }); lane.ai++; }
+        if (lane.pend.length) {
+          const last = lane.cars[lane.cars.length - 1];
+          if (!last || last.s - last.len > 6) {
+            const p = lane.pend.shift();
+            lane.cars.push({
+              id: s.nextId++, s: 0, v: (p.amb ? CFG.ambVmax : CFG.vmax) * 0.7, w: s.t - p.t,
+              len: p.amb ? CFG.ambLen : CFG.len, vmax: p.amb ? CFG.ambVmax : CFG.vmax, amb: p.amb
+            });
+          }
+        }
+        // car following + lights
+        const cars = lane.cars;
+        for (let k = 0; k < cars.length; k++) {
+          const c = cars[k], lead = cars[k - 1];
+          const gapLead = lead ? lead.s - lead.len - c.s : 1e9;
+          let gapLight = 1e9, st = null;
+          for (const x of lane.stops) { if (x.s > c.s) { st = x; break; } }
+          if (st) {
+            const d = st.s - c.s - 1.0;
+            if (d > -0.2) {
+              const ls = lightState(st.inter, lane.axis);
+              let block = false;
+              // slow cars can always stop in the little distance they have left
+              if (ls === 'R') block = (c.v < 4 && d > -0.5) || d >= c.v * c.v / (2 * CFG.decMax);
+              else if (ls === 'Y') {
+                // stop if it is comfortable, or if the car cannot reach the line before the red starts
+                const canStop = d >= c.v * c.v / (2 * CFG.decMax);
+                const makesIt = d / Math.max(c.v, 0.1) <= st.inter.timer;
+                block = (c.v < 1.5 && d > -0.5) || d >= c.v * c.v / (2 * CFG.decY) || (!makesIt && canStop);
+              }
+              else if (lead) {
+                // do not enter the box if there is no room behind it
+                const space = (lead.s - lead.len) - (st.s + CFG.box);
+                if (space < c.len + 1 && lead.v < 3) block = true;
+              }
+              if (block) gapLight = Math.max(0, d);
+            }
+          }
+          const gapEff = Math.min(gapLead, gapLight + CFG.minGap);
+          const vSafe = Math.sqrt(Math.max(0, 2 * CFG.decB * (gapEff - CFG.minGap)));
+          const target = Math.min(c.vmax, vSafe);
+          c.v = target > c.v ? Math.min(target, c.v + CFG.acc * dt) : Math.max(target, c.v - CFG.decMax * dt);
+          let ns = c.s + c.v * dt;
+          const clampDist = Math.min(gapLead - 0.5, gapLight);
+          if (clampDist < 1e8) ns = Math.min(ns, c.s + Math.max(0, clampDist));
+          if (st && c.s < st.s && ns >= st.s && lightState(st.inter, lane.axis) === 'R') s.redRuns++;
+          c.s = ns;
+          if (c.v < 0.5) c.w += dt;
+          if (lead && lead.s - lead.len < c.s - 1e-6) s.overlaps++;
+        }
+        // exits
+        while (cars.length && cars[0].s > lane.len) {
+          const c = cars.shift();
+          if (c.amb) {
+            s.amb.tout = s.t;
+            s.amb.delay = Math.max(0, (s.t - s.amb.tin) - s.amb.freeFlow);
+          } else {
+            s.exited++; s.totalWait += c.w; s.exits.push(s.t);
+          }
+        }
+      }
+      if (s.n % 10 === 0) s.cum.push(s.exited);
+    };
+
+    // ---- read-outs used by the UI and the experiments ----
+    s.rolling = function () {
+      const w = Math.min(60, s.t);
+      if (w < 10) return null;
+      let n = 0;
+      for (let k = s.exits.length - 1; k >= 0; k--) { if (s.exits[k] > s.t - w) n++; else break; }
+      return n / (w / 60);
+    };
+    s.inSystem = function () { let n = 0; for (const l of net.lanes) n += l.cars.length; return n; };
+    s.backlog = function () { let n = 0; for (const l of net.lanes) n += l.pend.length; return n; };
+    s.queued = function () {
+      let n = 0;
+      for (const l of net.lanes) for (const c of l.cars) if (c.v < 2) n++;
+      return n + s.backlog();
+    };
+    s.result = function () {
+      return {
+        thr: s.t > 0 ? s.exited / (s.t / 60) : 0,
+        exited: s.exited,
+        wait: s.exited ? s.totalWait / s.exited : 0,
+        backlog: s.backlog() + s.inSystem(),
+        switches: s.switches,
+        // if the ambulance has not got through when the round ends, report the delay so far (a lower bound)
+        ambDelay: s.amb ? (s.amb.delay != null ? s.amb.delay : Math.max(0, s.t - s.amb.tin - s.amb.freeFlow)) : null,
+        ambDone: s.amb ? s.amb.delay != null : null,
+        cum: s.cum.slice()
+      };
+    };
+    return s;
+  }
+
+  return {
+    CFG: CFG, SCENARIOS: SCENARIOS, LEVELS: LEVELS,
+    mulberry32: mulberry32, buildNetwork: buildNetwork, genArrivals: genArrivals,
+    lightState: lightState, approach: approach, outCount: outCount, makeSim: makeSim
+  };
+});
+
+</script>
+<script>
+/**
+ * Traffic Shift - the traffic-light control algorithms the human player is compared against.
+ *
+ * A controller has `decide(sim, intersection) -> boolean` ("request a switch now?"), called once per
+ * simulation step for every intersection, and an optional `init(sim)`.
+ * The simulator enforces the minimum green and the yellow / all-red clearance for everybody, so no
+ * controller can cheat the safety rules.
+ *
+ *  - fixed        Fixed-time: a constant green per direction, blind to traffic.
+ *  - webster      Fixed-time with splits and cycle from Webster's formula, using the average demand.
+ *  - actuated     Vehicle-actuated: extends green while cars keep arriving, gaps out when they stop.
+ *  - maxpressure  Max-pressure (Varaiya 2013): serve the direction with the larger "pressure".
+ *
+ * The parameters of fixed / actuated / maxpressure were tuned with `experiments/tune.js` on training
+ * seeds (101-110) that are disjoint from the benchmark seeds (1-30), so the baselines are not strawmen.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./core.js'));
+  else { root.TS = root.TS || {}; root.TS.controllers = factory(root.TS.core); }
+})(typeof self !== 'undefined' ? self : this, function (core) {
+  'use strict';
+  const CFG = core.CFG;
+
+  // Tuned defaults (see experiments/tune.js and results/tuning.md).
+  // (fixed: 8 s is the shortest green the simulator allows; short cycles win in 2-minute rounds.)
+  const DEFAULTS = {
+    fixed: { green: 8 },
+    actuated: { gap: 1, maxGreen: 20, det: 25 },
+    maxpressure: { hyst: 4, maxGreen: 45 }
+  };
+
+  function makeFixed(p) {
+    p = Object.assign({}, DEFAULTS.fixed, p);
+    return {
+      key: 'fixed', name: 'Fixed-time', params: p,
+      decide: function (s, i) { return i.phase === 'G' && i.greenT >= p.green; }
+    };
+  }
+
+  function makeWebster(p) {
+    p = Object.assign({ sat: 0.45 }, p);
+    return {
+      key: 'webster', name: 'Webster', params: p,
+      init: function (s) {
+        const lost = 2 * (CFG.yellow + CFG.allred);
+        for (const inter of s.net.inters) {
+          const y = [0, 0];
+          for (let a = 0; a < 2; a++) {
+            let flow = 0;
+            for (const x of inter.inLanes[a]) {
+              let sum = 0, cnt = 0;
+              for (let t = 0; t <= s.duration; t += 2.5) { sum += s.scen.rate(x.lane, t); cnt++; }
+              flow = Math.max(flow, sum / cnt);
+            }
+            y[a] = flow / p.sat;
+          }
+          const Y = y[0] + y[1];
+          const Yc = Math.min(Y, 0.85);
+          const cycle = Math.min(100, Math.max(30, (1.5 * lost + 5) / (1 - Yc)));
+          const eff = cycle - lost;
+          const share = Y > 0 ? [y[0] / Y, y[1] / Y] : [0.5, 0.5];
+          inter.cfg.g = [Math.max(CFG.minGreen, eff * share[0]), Math.max(CFG.minGreen, eff * share[1])];
+        }
+      },
+      decide: function (s, i) { return i.phase === 'G' && i.greenT >= i.cfg.g[i.axis]; }
+    };
+  }
+
+  function makeActuated(p) {
+    p = Object.assign({}, DEFAULTS.actuated, p);
+    return {
+      key: 'actuated', name: 'Actuated', params: p,
+      decide: function (s, i) {
+        if (i.phase !== 'G') return false;
+        const a = i.axis, o = 1 - a;
+        // presence detector just before the stop line
+        for (const x of i.inLanes[a]) {
+          for (const c of x.lane.cars) {
+            if (c.s <= x.st.s && c.s >= x.st.s - p.det) { i.lastDet = s.t; break; }
+          }
+        }
+        if (i.greenT < CFG.minGreen) return false;
+        let waiting = 0;
+        for (const x of i.inLanes[o]) waiting += core.approach(x.lane, x.st, CFG.detRange).n;
+        if (waiting === 0) return false;
+        if (s.t - i.lastDet >= p.gap) return true;   // gap-out
+        if (i.greenT >= p.maxGreen) return true;     // max-out
+        return false;
+      }
+    };
+  }
+
+  function makeMaxPressure(p) {
+    p = Object.assign({}, DEFAULTS.maxpressure, p);
+    return {
+      key: 'maxpressure', name: 'Max-pressure', params: p,
+      decide: function (s, i) {
+        if (i.phase !== 'G' || i.greenT < CFG.minGreen) return false;
+        const pressure = function (a) {
+          let v = 0;
+          for (const x of i.inLanes[a]) {
+            v += core.approach(x.lane, x.st, CFG.detRange).n - core.outCount(x.lane, x.st, CFG.detRange);
+          }
+          return v;
+        };
+        const cur = pressure(i.axis), other = pressure(1 - i.axis);
+        if (other > cur + p.hyst) return true;
+        if (i.greenT >= p.maxGreen && other > 0) return true;
+        return false;
+      }
+    };
+  }
+
+  const MAKERS = { fixed: makeFixed, webster: makeWebster, actuated: makeActuated, maxpressure: makeMaxPressure };
+  const ORDER = ['fixed', 'webster', 'actuated', 'maxpressure'];
+
+  // text shown in the UI
+  const INFO = {
+    fixed: { name: 'Fixed-time', desc: 'מחזור קבוע: אותו זמן ירוק לכל כיוון, בלי קשר לתנועה.' },
+    webster: { name: 'Webster', desc: 'מחזור קבוע שמחושב לפי נוסחת Webster מהביקוש הממוצע בכל צומת.' },
+    actuated: { name: 'Actuated', desc: 'חיישנים: נשאר ירוק כל עוד מגיעות מכוניות, ועובר כשנוצר רווח והכיוון השני מחכה.' },
+    maxpressure: { name: 'Max-pressure', desc: 'בוחר את הכיוון עם הלחץ הגבוה: מכוניות שמחכות לפני הצומת פחות מכוניות בקטע שאחריו.' }
+  };
+
+  function make(key, params) {
+    if (!MAKERS[key]) throw new Error('unknown controller ' + key);
+    return MAKERS[key](params);
+  }
+
+  return { DEFAULTS: DEFAULTS, ORDER: ORDER, INFO: INFO, make: make, makers: MAKERS };
+});
+
+</script>
+<script>
+/**
+ * Traffic Shift - small statistics helpers (no dependencies).
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else { root.TS = root.TS || {}; root.TS.stats = factory(); }
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  function mean(a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; }
+  function std(a) {
+    if (a.length < 2) return 0;
+    const m = mean(a);
+    return Math.sqrt(a.reduce(function (x, y) { return x + (y - m) * (y - m); }, 0) / (a.length - 1));
+  }
+  function median(a) {
+    const b = a.slice().sort(function (x, y) { return x - y; });
+    const n = b.length;
+    return n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2;
+  }
+
+  // two-sided 97.5% Student-t quantile (exact table for small df, 1.96 beyond)
+  const T975 = { 1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228,
+    11: 2.201, 12: 2.179, 13: 2.16, 14: 2.145, 15: 2.131, 16: 2.12, 17: 2.11, 18: 2.101, 19: 2.093, 20: 2.086,
+    21: 2.08, 22: 2.074, 23: 2.069, 24: 2.064, 25: 2.06, 26: 2.056, 27: 2.052, 28: 2.048, 29: 2.045, 30: 2.042 };
+  function tCrit(df) { return df >= 31 ? 1.96 : (T975[df] || 1.96); }
+  function ci95(a) {
+    const m = mean(a);
+    const h = a.length > 1 ? tCrit(a.length - 1) * std(a) / Math.sqrt(a.length) : 0;
+    return [m - h, m + h];
+  }
+
+  function erf(x) { // Abramowitz-Stegun 7.1.26
+    const s = x < 0 ? -1 : 1; x = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * x);
+    const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return s * y;
+  }
+  function normCdf(z) { return 0.5 * (1 + erf(z / Math.SQRT2)); }
+
+  /**
+   * Wilcoxon signed-rank test for paired samples (normal approximation with tie and continuity
+   * correction). Returns { n, wPlus, z, p } where p is two-sided; n counts the non-zero differences.
+   * Use with n >= ~10 pairs.
+   */
+  function wilcoxon(a, b) {
+    const d = [];
+    for (let i = 0; i < a.length; i++) { const v = a[i] - b[i]; if (v !== 0) d.push(v); }
+    const n = d.length;
+    if (n === 0) return { n: 0, wPlus: 0, z: 0, p: 1 };
+    const idx = d.map(function (v, i) { return i; }).sort(function (i, j) { return Math.abs(d[i]) - Math.abs(d[j]); });
+    const rank = new Array(n);
+    let tieTerm = 0;
+    for (let i = 0; i < n;) {
+      let j = i;
+      while (j + 1 < n && Math.abs(d[idx[j + 1]]) === Math.abs(d[idx[i]])) j++;
+      const r = (i + j) / 2 + 1;
+      for (let k = i; k <= j; k++) rank[idx[k]] = r;
+      const t = j - i + 1;
+      tieTerm += t * t * t - t;
+      i = j + 1;
+    }
+    let wPlus = 0;
+    for (let i = 0; i < n; i++) if (d[i] > 0) wPlus += rank[i];
+    const mu = n * (n + 1) / 4;
+    const sigma = Math.sqrt(n * (n + 1) * (2 * n + 1) / 24 - tieTerm / 48);
+    if (sigma === 0) return { n: n, wPlus: wPlus, z: 0, p: 1 };
+    const diff = wPlus - mu;
+    const z = (diff - 0.5 * Math.sign(diff)) / sigma;
+    const p = Math.min(1, 2 * (1 - normCdf(Math.abs(z))));
+    return { n: n, wPlus: wPlus, z: z, p: p };
+  }
+
+  return { mean: mean, std: std, median: median, ci95: ci95, tCrit: tCrit, normCdf: normCdf, wilcoxon: wilcoxon };
+});
+
+</script>
+<script>
+/**
+ * Traffic Shift - headless runs (no drawing). Used by the experiments, the tests and by the game
+ * itself to compute the algorithm results shown next to the player's score.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./core.js'), require('./controllers.js'));
+  else { root.TS = root.TS || {}; root.TS.runner = factory(root.TS.core, root.TS.controllers); }
+})(typeof self !== 'undefined' ? self : this, function (core, controllers) {
+  'use strict';
+
+  /** opts: { level, scen, ctrl: key | controller object, duration, seed } -> result object */
+  function run(opts) {
+    const ctrl = typeof opts.ctrl === 'string' ? controllers.make(opts.ctrl) : opts.ctrl;
+    const s = core.makeSim({ level: opts.level, scen: opts.scen, seed: opts.seed, duration: opts.duration, controller: ctrl });
+    const steps = Math.round(opts.duration / core.CFG.dt);
+    for (let i = 0; i < steps; i++) s.step();
+    const r = s.result();
+    r.redRuns = s.redRuns; r.overlaps = s.overlaps; r.arrivals = s.arrivalsTotal;
+    return r;
+  }
+
+  /** every algorithm on the same traffic -> { fixed, webster, actuated, maxpressure } */
+  function compareAll(level, scen, duration, seed) {
+    const out = {};
+    controllers.ORDER.forEach(function (k) {
+      out[k] = run({ level: level, scen: scen, ctrl: k, duration: duration, seed: seed });
+    });
+    return out;
+  }
+
+  /** 1-3 stars from how the player's score ranks against the algorithms on the same traffic */
+  function stars(thr, algoResults) {
+    const v = controllers.ORDER.map(function (k) { return algoResults[k].thr; }).sort(function (a, b) { return a - b; });
+    if (thr >= v[v.length - 1]) return 3;
+    if (thr >= v[v.length - 2]) return 2;
+    if (thr >= v[0]) return 1;
+    return 0;
+  }
+
+  return { run: run, compareAll: compareAll, stars: stars };
+});
+
+</script>
+<script>
+window.TS_BENCH = {"meta":{"seeds":30,"duration":120,"generated":"2026-12-06","order":["fixed","webster","actuated","maxpressure"]},"cells":{"1x1|normal":{"level":"1x1","scen":"normal","ctrl":{"fixed":{"thr":{"mean":28.983333333333334,"std":3.3591956481126326,"ci":[27.72912990383052,30.23753676283615],"median":28.25,"values":[27.5,30,24,31.5,26,27.5,34,27,30.5,33,28,22.5,36,29,27.5,27,32,33.5,27.5,29.5,27,27,29,24,26.5,25.5,31,32.5,28.5,35]},"wait":{"mean":4.096116102886204,"std":0.8684812927325088},"switches":9,"ambDelay":null},"webster":{"thr":{"mean":26.783333333333335,"std":3.3053857131420656,"ci":[25.549220607692714,28.017446058973956],"median":26.5,"values":[27.5,28,20.5,28,25,26,29.5,26,28,30,24,20.5,33.5,26.5,26,25,30.5,31,24.5,28,25.5,27,26.5,22.5,22.5,23.5,27,32,26,33]},"wait":{"mean":6.631189269031271,"std":1.123364751617351},"switches":4,"ambDelay":null},"actuated":{"thr":{"mean":28.683333333333334,"std":3.0214273098166284,"ci":[27.55524051263246,29.81142615403421],"median":28,"values":[27.5,29.5,24,29.5,27.5,28,32.5,27.5,32,32.5,26.5,22,34.5,29,27,28,30.5,32.5,25.5,29.5,27.5,28,28.5,25,26,25,31,32,28,34]},"wait":{"mean":5.157451255608366,"std":1.0087354103008546},"switches":6.6,"ambDelay":null},"maxpressure":{"thr":{"mean":29.166666666666668,"std":3.222585525826175,"ci":[27.963468567553804,30.369864765779532],"median":28.5,"values":[27.5,28.5,24.5,31,28,27,34,27.5,30.5,34,26.5,23,36.5,27.5,29,28,30.5,31.5,27,29.5,29,27.5,28.5,26.5,27,26,30,35,28.5,35.5]},"wait":{"mean":4.069909535382156,"std":0.8266740379408517},"switches":8.5,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.0000037359324136509997,"n":28,"aBetter":true},"fixed|maxpressure":{"p":0.4446483610544678,"n":25,"aBetter":false},"actuated|fixed":{"p":0.12250917183773735,"n":25,"aBetter":false},"actuated|webster":{"p":0.000005456588874075408,"n":27,"aBetter":true},"actuated|maxpressure":{"p":0.029021363321084737,"n":23,"aBetter":false},"maxpressure|webster":{"p":0.000003665788893991717,"n":28,"aBetter":true}}},"1x1|rush":{"level":"1x1","scen":"rush","ctrl":{"fixed":{"thr":{"mean":33.71666666666667,"std":2.2806658636479824,"ci":[32.86514765813722,34.56818567519612],"median":33.5,"values":[33.5,34.5,30,36,35,35.5,33.5,33,33,36.5,32,30,35,33.5,30,31,36,35,33,37.5,35.5,32.5,32.5,32.5,32,32,33.5,40,32.5,35]},"wait":{"mean":6.167607511838457,"std":1.450246278246538},"switches":9,"ambDelay":null},"webster":{"thr":{"mean":30.783333333333335,"std":2.608617460930457,"ci":[29.809368935755558,31.757297730911112],"median":30.75,"values":[30,32,25.5,32.5,31,32,33,29,31,31,29,27,37,28.5,29,29.5,32.5,33,28.5,34.5,33,28,32,27.5,29,29,32.5,36,30.5,30.5]},"wait":{"mean":11.594994269667051,"std":2.002850528171529},"switches":2,"ambDelay":null},"actuated":{"thr":{"mean":34.1,"std":2.290911578841263,"ci":[33.244655608111195,34.95534439188881],"median":34.25,"values":[33,35,30.5,35,36,36,33.5,33,36.5,35,33.5,29.5,38.5,31.5,31,34.5,35,35.5,32,37,32.5,34,33.5,30.5,33,33,36,39,34.5,35.5]},"wait":{"mean":5.770068214333434,"std":1.3027445880519295},"switches":5.866666666666666,"ambDelay":null},"maxpressure":{"thr":{"mean":34.65,"std":2.4953404853708907,"ci":[33.71832917091691,35.58167082908309],"median":34.5,"values":[33,36,33.5,35,35,36,35.5,33,37,34.5,34.5,30,40.5,32.5,30,34,37.5,35.5,33.5,38.5,33.5,33.5,35,30.5,33.5,32.5,37.5,39,33.5,36]},"wait":{"mean":4.950849602149584,"std":0.970471505752077},"switches":7.566666666666666,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.0000037555896406082923,"n":30,"aBetter":true},"fixed|maxpressure":{"p":0.01836992612441324,"n":26,"aBetter":false},"actuated|fixed":{"p":0.2611431250707974,"n":28,"aBetter":true},"actuated|webster":{"p":0.000002015894273732499,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.010403733270699433,"n":23,"aBetter":false},"maxpressure|webster":{"p":0.0000017302924333328917,"n":30,"aBetter":true}}},"1x1|event":{"level":"1x1","scen":"event","ctrl":{"fixed":{"thr":{"mean":27.35,"std":3.447012699675494,"ci":[26.063008826413018,28.636991173586985],"median":27,"values":[26,29,31,32.5,24.5,29.5,24.5,23,29.5,27.5,21.5,27,34,27,23.5,23,29.5,23.5,33,30,27,23.5,34,24,26,25.5,29,26,29.5,27]},"wait":{"mean":5.721270497674253,"std":0.8789376645346478},"switches":9,"ambDelay":null},"webster":{"thr":{"mean":28.066666666666666,"std":3.3211270763810385,"ci":[26.82667667937549,29.306656653957845],"median":28.5,"values":[29.5,33.5,29,32,25.5,29.5,27,25,26.5,30.5,25,25.5,34.5,31.5,25.5,20.5,29,23,29.5,29,26.5,27.5,34,28,23,25,28,30.5,29,29.5]},"wait":{"mean":10.479335468950561,"std":2.256811965699307},"switches":2,"ambDelay":null},"actuated":{"thr":{"mean":28.416666666666668,"std":2.7514364064703685,"ci":[27.38937878630968,29.443954547023655],"median":29,"values":[29,29.5,29.5,31.5,26.5,30.5,26,26.5,30,29,24.5,27,33.5,29,27,23,32.5,25.5,31.5,29.5,25.5,27.5,33.5,25.5,25,25.5,28.5,29,31.5,30]},"wait":{"mean":6.633783020176719,"std":1.3971435831600325},"switches":6.466666666666667,"ambDelay":null},"maxpressure":{"thr":{"mean":28.966666666666665,"std":2.9709319718918494,"ci":[27.857426997920406,30.075906335412924],"median":28.75,"values":[28,31.5,31,32.5,26.5,30.5,27,25.5,28.5,29.5,24.5,27,36.5,30,27.5,24.5,31,24,33,31,27.5,27,33,28.5,26.5,26,29.5,29.5,33,29]},"wait":{"mean":5.779812288227515,"std":1.1168301932149816},"switches":7.266666666666667,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.16718625835104883,"n":28,"aBetter":false},"fixed|maxpressure":{"p":0.0000464591440736406,"n":26,"aBetter":false},"actuated|fixed":{"p":0.003521857063237377,"n":27,"aBetter":true},"actuated|webster":{"p":0.27705610588485285,"n":29,"aBetter":true},"actuated|maxpressure":{"p":0.03139803346103598,"n":26,"aBetter":false},"maxpressure|webster":{"p":0.009078646020187708,"n":29,"aBetter":true}}},"1x1|emergency":{"level":"1x1","scen":"emergency","ctrl":{"fixed":{"thr":{"mean":33.8,"std":2.6703996859568835,"ci":[32.80296833078117,34.797031669218825],"median":33.25,"values":[34,34,29.5,36.5,33.5,33,36.5,31.5,35.5,37,32.5,28,37,34.5,31.5,32,36.5,34.5,33,36,33,32.5,32.5,29.5,31,32.5,36,39,33,38.5]},"wait":{"mean":4.96170185872904,"std":0.9176193445004247},"switches":9,"ambDelay":{"mean":12.940000000000003,"std":7.538206134362337}},"webster":{"thr":{"mean":30.783333333333335,"std":2.641457713190713,"ci":[29.797107560913133,31.769559105753537],"median":30,"values":[32,30,27.5,31.5,30,30.5,33,29,30,35,29,26.5,33,32.5,27,28.5,34,32.5,29.5,32.5,30,31.5,29.5,29.5,28,30,30.5,36.5,27.5,37]},"wait":{"mean":11.903132954018753,"std":2.2766836790694605},"switches":2,"ambDelay":{"mean":24.23666666666668,"std":4.039501790152307}},"actuated":{"thr":{"mean":33.1,"std":2.5168398357107846,"ci":[32.160302082961046,34.03969791703896],"median":32.75,"values":[32.5,34,28.5,36,32.5,32,34.5,31.5,34,36.5,31.5,27.5,37.5,33.5,32.5,31.5,35.5,33.5,30.5,35.5,33,31.5,32,30,31.5,31,36,36.5,33,37.5]},"wait":{"mean":6.094806641663637,"std":1.2097251022777076},"switches":5.7,"ambDelay":{"mean":20.030000000000005,"std":8.616189653085119}},"maxpressure":{"thr":{"mean":33.7,"std":2.902436550733621,"ci":[32.61633407006534,34.78366592993466],"median":33.25,"values":[34,34.5,28.5,36.5,33,33,36.5,30,35.5,37.5,32.5,27.5,37,35,31,31.5,36,35.5,32,36.5,33.5,32,33,32,30.5,30.5,35.5,40,33,37.5]},"wait":{"mean":4.955294936121697,"std":0.9148072770650554},"switches":8.6,"ambDelay":{"mean":15.386666666666668,"std":5.01334311566666}}},"tests":{"fixed|webster":{"p":0.0000025549366458044176,"n":29,"aBetter":true},"fixed|maxpressure":{"p":0.40186421250971915,"n":22,"aBetter":true},"actuated|fixed":{"p":0.00030287567668230153,"n":25,"aBetter":false},"actuated|webster":{"p":0.0000038127049948322167,"n":28,"aBetter":true},"actuated|maxpressure":{"p":0.008126765078402931,"n":25,"aBetter":false},"maxpressure|webster":{"p":0.0000017445599977961024,"n":30,"aBetter":true}}},"1x2|normal":{"level":"1x2","scen":"normal","ctrl":{"fixed":{"thr":{"mean":40.5,"std":3.2852859005383173,"ci":[39.27339182501398,41.72660817498602],"median":40.75,"values":[37.5,38,36.5,40.5,39.5,41,42,39.5,40.5,40,47,37.5,45,42.5,41.5,41.5,42.5,48,36,39.5,36.5,34.5,41,35.5,41.5,38.5,42,42,41.5,46]},"wait":{"mean":5.668459164586272,"std":0.7355280518667416},"switches":18,"ambDelay":null},"webster":{"thr":{"mean":33.916666666666664,"std":3.1625048271282044,"ci":[32.73590055016138,35.097432783171946],"median":34,"values":[33,32.5,29.5,32,32.5,35,35.5,34.5,35,33.5,39.5,31.5,39.5,33.5,34,35,34.5,42,29,31,31.5,29.5,34.5,29,34.5,33,34,34.5,34.5,40]},"wait":{"mean":9.002743966056416,"std":1.498614926871265},"switches":8,"ambDelay":null},"actuated":{"thr":{"mean":39.416666666666664,"std":3.424262652403241,"ci":[38.13816954650769,40.69516378682564],"median":39.25,"values":[34,38,37,40,38,38.5,42,37.5,39.5,40,46.5,38.5,45,40.5,39,42.5,39,44.5,35.5,37.5,33.5,35.5,39.5,33,39.5,37.5,42.5,41,42,45.5]},"wait":{"mean":6.314959281969719,"std":1.2198915882465482},"switches":12.866666666666667,"ambDelay":null},"maxpressure":{"thr":{"mean":40.416666666666664,"std":3.5697081241964344,"ci":[39.08386541282879,41.749467920504536],"median":39.5,"values":[37.5,36.5,37.5,39,39.5,39.5,41.5,38.5,37.5,39,47,39,47,42,42,43,42,48.5,36,37.5,36.5,34.5,43,36.5,40,38,42.5,43,43,45.5]},"wait":{"mean":4.920103757055746,"std":0.9549142800087274},"switches":16.066666666666666,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.0000017489697268224802,"n":30,"aBetter":true},"fixed|maxpressure":{"p":0.8176968978867376,"n":24,"aBetter":true},"actuated|fixed":{"p":0.0007944922312037583,"n":26,"aBetter":false},"actuated|webster":{"p":0.0000017756239758526249,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.005703604622972369,"n":27,"aBetter":false},"maxpressure|webster":{"p":0.0000017611444897980277,"n":30,"aBetter":true}}},"1x2|rush":{"level":"1x2","scen":"rush","ctrl":{"fixed":{"thr":{"mean":52.3,"std":2.8211027435481983,"ci":[51.24670120273407,53.35329879726592],"median":52.75,"values":[53.5,51,51,53.5,55,54,53,55,50.5,51.5,52.5,47.5,55,53.5,48,50.5,54.5,58,47.5,57.5,53,51.5,49,46.5,52,51,53,54.5,51,55]},"wait":{"mean":8.076455794475512,"std":1.358788658117635},"switches":18,"ambDelay":null},"webster":{"thr":{"mean":45.71666666666667,"std":3.3954415012639734,"ci":[44.44893033283504,46.9844030004983],"median":45,"values":[44,44.5,43.5,43,45.5,45,47,48,44.5,43.5,54,43.5,51,48,43,47.5,44.5,53.5,38.5,47,45,40.5,45.5,41,48,46.5,48.5,44.5,45,48]},"wait":{"mean":10.47110483770096,"std":1.488120954627932},"switches":4,"ambDelay":null},"actuated":{"thr":{"mean":53.86666666666667,"std":3.6410810570993632,"ci":[52.50721731411778,55.22611601921555],"median":54,"values":[53.5,51,53.5,55,55,55.5,51.5,59,52,50.5,58.5,49,57.5,55.5,50,54.5,53,62,47.5,56.5,52,51.5,52.5,45.5,60,55,54.5,55,52.5,57]},"wait":{"mean":6.841216807506894,"std":1.2321874392097543},"switches":11.4,"ambDelay":null},"maxpressure":{"thr":{"mean":55.13333333333333,"std":3.6646807579202942,"ci":[53.76507269713043,56.50159396953624],"median":55.5,"values":[56,52,57,51.5,56.5,56,59.5,58.5,51.5,52,62.5,51.5,60,55,51.5,58.5,53.5,61,49.5,59,54.5,53.5,52,47.5,56,57.5,58.5,53,52,57]},"wait":{"mean":5.473736387914465,"std":0.8141206269149776},"switches":14.5,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.0000019999745088927767,"n":30,"aBetter":true},"fixed|maxpressure":{"p":0.00002405187159237876,"n":30,"aBetter":false},"actuated|fixed":{"p":0.0004863041469753693,"n":25,"aBetter":true},"actuated|webster":{"p":0.000001781219401308931,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.00713477808276286,"n":29,"aBetter":false},"maxpressure|webster":{"p":0.0000017689288385192015,"n":30,"aBetter":true}}},"1x2|event":{"level":"1x2","scen":"event","ctrl":{"fixed":{"thr":{"mean":35.65,"std":3.956988579802784,"ci":[34.17260208479356,37.12739791520644],"median":35.75,"values":[32,39.5,38.5,42,36,33.5,33.5,29,31.5,33,34.5,36.5,46,36,36,32,37,32,40,39.5,28.5,32.5,41.5,33.5,38.5,32.5,37,35.5,34,38]},"wait":{"mean":5.989694764870202,"std":0.5867908823716624},"switches":18,"ambDelay":null},"webster":{"thr":{"mean":34.95,"std":2.838619139773713,"ci":[33.890161207294724,36.00983879270528],"median":35,"values":[33,40,37.5,38,34.5,33.5,32.5,31.5,32,35,35,32,41,38,33.5,29.5,37,32.5,36.5,36,30,34,39,35,35,34.5,33,36,35,38.5]},"wait":{"mean":15.144574451464882,"std":2.155233806654185},"switches":4,"ambDelay":null},"actuated":{"thr":{"mean":35.45,"std":3.891524831893197,"ci":[33.99704390531761,36.902956094682395],"median":35.25,"values":[33,39.5,38.5,38.5,33.5,33.5,31,29.5,32.5,33,34.5,33.5,46.5,38.5,37,33.5,37,33,37.5,37,24.5,35.5,40.5,34,38,35.5,35,37,35,38]},"wait":{"mean":7.36872257336102,"std":1.326146049631374},"switches":12.3,"ambDelay":null},"maxpressure":{"thr":{"mean":36.63333333333333,"std":3.7021273784726505,"ci":[35.25109146922951,38.01557519743716],"median":35.75,"values":[34,41,38,42,34,35,36,31.5,31,35,35.5,38,47,38.5,38,32.5,38,34.5,41.5,40,29.5,35.5,40,34,39,36,35.5,35,34,39.5]},"wait":{"mean":5.5196933885265596,"std":0.8363566569676425},"switches":14.066666666666666,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.17441279022021794,"n":28,"aBetter":true},"fixed|maxpressure":{"p":0.0013612422903186427,"n":28,"aBetter":false},"actuated|fixed":{"p":0.6801388345155184,"n":23,"aBetter":false},"actuated|webster":{"p":0.13201268095791274,"n":26,"aBetter":true},"actuated|maxpressure":{"p":0.0024632671800774997,"n":27,"aBetter":false},"maxpressure|webster":{"p":0.0003422770353975757,"n":28,"aBetter":true}}},"1x2|emergency":{"level":"1x2","scen":"emergency","ctrl":{"fixed":{"thr":{"mean":47.016666666666666,"std":2.730679255314014,"ci":[45.9971287636537,48.03620456967963],"median":47,"values":[45.5,45,46.5,47,46.5,47,47,47.5,46,47.5,51,44,50.5,49,47,47.5,48,53.5,43,47.5,43.5,43,45.5,40.5,47,46.5,49,49,48,52]},"wait":{"mean":6.194209930649149,"std":0.7262251939173948},"switches":18,"ambDelay":{"mean":29.22111111111112,"std":7.562856147213719}},"webster":{"thr":{"mean":42.56666666666667,"std":2.5452231571200645,"ci":[41.61637143325163,43.51696190008171],"median":41.75,"values":[41.5,41.5,41.5,41,41.5,42,41.5,42,41.5,42.5,45.5,44,46.5,45,39.5,43.5,45,51,38.5,40.5,41.5,39,41,40,42.5,43.5,41,43.5,44,45.5]},"wait":{"mean":13.227420122503384,"std":1.8111124531732803},"switches":4,"ambDelay":{"mean":29.32111111111112,"std":4.8941449889039665}},"actuated":{"thr":{"mean":44.9,"std":3.5993294394641207,"ci":[43.55613920718708,46.24386079281292],"median":45,"values":[41.5,42,45,43,45.5,42,46,46,42.5,45,51,43,51.5,45,47,46.5,47.5,53,39.5,45,43,36.5,43.5,38.5,48,43.5,47,46,47.5,46]},"wait":{"mean":7.130187275359872,"std":1.1897697500637179},"switches":11.4,"ambDelay":{"mean":31.71111111111111,"std":12.083245738881875}},"maxpressure":{"thr":{"mean":46.733333333333334,"std":3.32372177487551,"ci":[45.492374578488494,47.974292088178174],"median":46.5,"values":[44,43,46,46,46.5,47.5,46,47.5,45,45.5,54.5,45,52,49.5,46.5,47,47.5,53,40.5,46,43.5,42.5,47,40,48,45.5,50,48.5,47,51.5]},"wait":{"mean":5.64760346206638,"std":0.7598435352788934},"switches":16.333333333333332,"ambDelay":{"mean":28.55111111111111,"std":8.866387516131187}}},"tests":{"fixed|webster":{"p":0.0000025879684446561413,"n":29,"aBetter":true},"fixed|maxpressure":{"p":0.14479508651341466,"n":27,"aBetter":true},"actuated|fixed":{"p":0.000018873782793527027,"n":28,"aBetter":false},"actuated|webster":{"p":0.00010534133105277732,"n":26,"aBetter":true},"actuated|maxpressure":{"p":0.000018878539584266107,"n":26,"aBetter":false},"maxpressure|webster":{"p":0.0000026231206859961276,"n":29,"aBetter":true}}},"2x2|normal":{"level":"2x2","scen":"normal","ctrl":{"fixed":{"thr":{"mean":42.38333333333333,"std":3.1614142768522218,"ci":[41.20297438927034,43.56369227739633],"median":42.75,"values":[39.5,43.5,39,41,44.5,44.5,42.5,44,43.5,40.5,41,43,47,42,44.5,43,44.5,52,36.5,41.5,37.5,37,45.5,40.5,43.5,39,43,42.5,40.5,45]},"wait":{"mean":9.689851699114898,"std":0.5013340288619306},"switches":36,"ambDelay":null},"webster":{"thr":{"mean":37.9,"std":2.868977950901439,"ci":[36.82882631376048,38.97117368623952],"median":37.25,"values":[34.5,35.5,36,37,40,37,43,38.5,44.5,40,37.5,38,41,37,36.5,35,36.5,44.5,35.5,34.5,35.5,35.5,40.5,33.5,38,36,38,39.5,37.5,41]},"wait":{"mean":13.887169131983603,"std":0.8829264779306116},"switches":16,"ambDelay":null},"actuated":{"thr":{"mean":43.083333333333336,"std":2.6557787783511317,"ci":[42.091760587732686,44.074906078933985],"median":42.75,"values":[43,41.5,41,40.5,44.5,42.5,46,44,47.5,43.5,42,44.5,48.5,41,42.5,42,43,50,38,40.5,40,41.5,44.5,40.5,43.5,40.5,46,42,43,45]},"wait":{"mean":8.6696645917212,"std":1.675461280826689},"switches":26.533333333333335,"ambDelay":null},"maxpressure":{"thr":{"mean":46.15,"std":3.071419979367063,"ci":[45.003241705725,47.296758294274994],"median":46.5,"values":[42.5,46.5,47.5,43,45.5,44.5,47.5,48.5,46.5,45,44,47,51.5,47,46,46.5,48.5,55,40.5,48,42.5,41.5,47.5,43,49,41.5,46,47.5,47,48]},"wait":{"mean":7.099413914679213,"std":1.0030008002365853},"switches":30.5,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.000002947122641039357,"n":30,"aBetter":true},"fixed|maxpressure":{"p":0.0000025583971181575293,"n":29,"aBetter":false},"actuated|fixed":{"p":0.06260622359760837,"n":25,"aBetter":true},"actuated|webster":{"p":0.0000017722737681857836,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.000006033563929586094,"n":28,"aBetter":false},"maxpressure|webster":{"p":0.0000018060144184595117,"n":30,"aBetter":true}}},"2x2|rush":{"level":"2x2","scen":"rush","ctrl":{"fixed":{"thr":{"mean":49.65,"std":2.319891495679084,"ci":[48.783835544354226,50.51616445564577],"median":49.5,"values":[50.5,49,48.5,50,51.5,47,49,49.5,53.5,48,47.5,47.5,53.5,49.5,49.5,47,51,52,46,55,53.5,50,49,46.5,50.5,46,51.5,50,49,48.5]},"wait":{"mean":10.80288316900282,"std":0.9489420014201303},"switches":36,"ambDelay":null},"webster":{"thr":{"mean":43.3,"std":3.265810349879385,"ci":[42.080663298600705,44.51933670139929],"median":44,"values":[44,44.5,45,39,48,41,39,45,41,38,45.5,44.5,43,47,46,44.5,43.5,46.5,37,47.5,41.5,42,45,44.5,50.5,41.5,44,39.5,38,43]},"wait":{"mean":14.123894410899302,"std":1.8952593263674737},"switches":8,"ambDelay":null},"actuated":{"thr":{"mean":50.666666666666664,"std":2.6370481581696126,"ci":[49.68208726427351,51.651246069059816],"median":50.5,"values":[51,46.5,55,50.5,57,50.5,53,53.5,53,47.5,52,52.5,49.5,52,50.5,49,49.5,54.5,45.5,51,51.5,50.5,50,48,53,49,50.5,48,46.5,49.5]},"wait":{"mean":9.682259327979633,"std":1.7896111391895348},"switches":23.7,"ambDelay":null},"maxpressure":{"thr":{"mean":53.93333333333333,"std":1.9106477207072154,"ci":[53.21996585644072,54.64670081022594],"median":54,"values":[55,52,55.5,51,53.5,53.5,53.5,57,54.5,51,54.5,53,56,52.5,54,53.5,55,57,50.5,58,54.5,54,52,52,55.5,51,56,53.5,54,55]},"wait":{"mean":7.909541313120233,"std":1.0211205443952807},"switches":29.533333333333335,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.0000026729983093609633,"n":29,"aBetter":true},"fixed|maxpressure":{"p":0.0000017589256500194494,"n":30,"aBetter":false},"actuated|fixed":{"p":0.06812766216529265,"n":30,"aBetter":true},"actuated|webster":{"p":0.0000017868295349998675,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.000008568391301366773,"n":30,"aBetter":false},"maxpressure|webster":{"p":0.0000017913282528425611,"n":30,"aBetter":true}}},"2x2|event":{"level":"2x2","scen":"event","ctrl":{"fixed":{"thr":{"mean":39.61666666666667,"std":3.212806629223367,"ci":[38.4171196575589,40.816213675774435],"median":39,"values":[38.5,43.5,41.5,45,44.5,37,38.5,36,38.5,36.5,38.5,35.5,45.5,40.5,41,44,39.5,35,37,45,35,37.5,40.5,38.5,39.5,40,35.5,39.5,38,43.5]},"wait":{"mean":9.97059011373964,"std":0.6649635918501047},"switches":36,"ambDelay":null},"webster":{"thr":{"mean":37.85,"std":3.0601724089361033,"ci":[36.707441145973746,38.99255885402626],"median":37,"values":[35,42,41.5,42.5,39,36.5,32.5,34.5,40.5,36.5,36,34.5,42.5,38.5,36,37,40,33,38.5,43,34.5,35.5,42,36,36.5,36.5,38,37.5,37,42.5]},"wait":{"mean":11.939473952621029,"std":1.72420452042859},"switches":8,"ambDelay":null},"actuated":{"thr":{"mean":41.85,"std":3.208689710017535,"ci":[40.65199010117929,43.048009898820716],"median":41.75,"values":[38.5,48,42,43.5,47,41,38,38.5,41.5,38,41.5,38,43.5,44,43.5,46.5,42,34,43.5,47,39,44,44,41.5,40.5,41,39.5,39,44,43.5]},"wait":{"mean":8.852648075360399,"std":1.7005510846664667},"switches":25.533333333333335,"ambDelay":null},"maxpressure":{"thr":{"mean":42.88333333333333,"std":3.7062001484309897,"ci":[41.49957084269136,44.2670958239753],"median":43,"values":[40,48,47.5,44,46.5,44,40,42,39.5,38.5,43.5,37,49,45.5,45,49.5,43,36.5,42,46.5,36.5,40.5,44.5,42.5,43,44,36.5,42,43,46.5]},"wait":{"mean":8.158345839626753,"std":1.1933350347022362},"switches":27.366666666666667,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.0005459933696259078,"n":28,"aBetter":true},"fixed|maxpressure":{"p":0.00000215040308004788,"n":30,"aBetter":false},"actuated|fixed":{"p":0.00005667943222098515,"n":28,"aBetter":true},"actuated|webster":{"p":0.0000017778603829121664,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.026289703087374106,"n":29,"aBetter":false},"maxpressure|webster":{"p":0.00000252651586296615,"n":30,"aBetter":true}}},"2x2|emergency":{"level":"2x2","scen":"emergency","ctrl":{"fixed":{"thr":{"mean":49.21666666666667,"std":3.131275308475967,"ci":[48.04756053472268,50.38577279861066],"median":49.25,"values":[46,48.5,49,48,52.5,49.5,50.5,52,47.5,46,44.5,48.5,52.5,52,51,52,49,57,42,51,49,45,49,45.5,51,44.5,50,51,50.5,52]},"wait":{"mean":9.761861677140645,"std":0.6318365783257416},"switches":36,"ambDelay":{"mean":29.22111111111112,"std":7.562856147213719}},"webster":{"thr":{"mean":41.916666666666664,"std":2.4638186416314363,"ci":[40.996764965870135,42.836568367463194],"median":41.25,"values":[41,41,42,40.5,43.5,41.5,40.5,43,45.5,41,40.5,44.5,41,44.5,47.5,44.5,41.5,46.5,36.5,43,40.5,38,40,40,42.5,40,39,40.5,44.5,43]},"wait":{"mean":16.402990080081484,"std":1.392484559111666},"switches":8,"ambDelay":{"mean":29.32111111111112,"std":4.8941449889039665}},"actuated":{"thr":{"mean":48.36666666666667,"std":3.0680032069997774,"ci":[47.22118407290744,49.51214926042589],"median":48.5,"values":[45,50,50.5,47,46.5,50,48.5,49,51,49.5,44,48,50,47,50,48.5,49,58.5,42,47,50.5,44.5,48.5,43.5,47.5,46,48.5,49,50,52]},"wait":{"mean":9.999142191750895,"std":1.4485776559146664},"switches":24.066666666666666,"ambDelay":{"mean":32.13111111111112,"std":12.253708798169837}},"maxpressure":{"thr":{"mean":51.86666666666667,"std":3.501067160790809,"ci":[50.55949349190662,53.17383984142671],"median":52,"values":[47,52,53,48.5,55,51.5,52,54,54.5,50,50.5,53,58,55,52,52.5,52,61,43.5,54,49,51,50.5,47.5,52.5,45,52.5,51.5,53.5,54]},"wait":{"mean":8.248973143398297,"std":0.9393163055506133},"switches":31.4,"ambDelay":{"mean":31.834444444444454,"std":10.428167536097586}}},"tests":{"fixed|webster":{"p":0.0000017857063301374154,"n":30,"aBetter":true},"fixed|maxpressure":{"p":0.0000026213537194230696,"n":29,"aBetter":false},"actuated|fixed":{"p":0.06177914340358903,"n":27,"aBetter":false},"actuated|webster":{"p":0.000001783461688109611,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.00000342003157616233,"n":30,"aBetter":false},"maxpressure|webster":{"p":0.0000017711582054324992,"n":30,"aBetter":true}}},"2x3|normal":{"level":"2x3","scen":"normal","ctrl":{"fixed":{"thr":{"mean":46.05,"std":2.8446865168785025,"ci":[44.987895865835014,47.11210413416498],"median":46.5,"values":[44,46,48,46.5,40,47,45.5,48,46.5,41.5,49,48,50,46,48.5,50.5,48,50,43,42,44.5,43.5,49.5,45.5,47,40,47,45.5,44,47]},"wait":{"mean":11.196308551618756,"std":0.46246479090796405},"switches":54,"ambDelay":null},"webster":{"thr":{"mean":35.416666666666664,"std":2.515754953986128,"ci":[34.477373805635814,36.355959527697514],"median":36,"values":[32,31,33.5,36,33,37,38.5,37.5,41,36,37,36.5,37,32.5,33.5,35.5,36.5,40,33,31,34,34,38,33,34,34.5,36,38,36.5,36.5]},"wait":{"mean":19.301676729670056,"std":0.8736538100632443},"switches":24,"ambDelay":null},"actuated":{"thr":{"mean":48.1,"std":3.351273561313463,"ci":[46.848754394176765,49.35124560582324],"median":48.75,"values":[44.5,46,51,50.5,46.5,52,44,53,51.5,45.5,51.5,49.5,50,45,51,54.5,43.5,49.5,44,43,49.5,47.5,49.5,46.5,48,42,46,51,45.5,51.5]},"wait":{"mean":8.980831892634772,"std":1.405706154933676},"switches":38.8,"ambDelay":null},"maxpressure":{"thr":{"mean":51.11666666666667,"std":3.4633134755440578,"ci":[49.8235893667746,52.409743966558736],"median":50.5,"values":[50.5,51.5,54,56,47,53,49.5,50.5,54,47.5,56.5,56,58,50.5,52,51,49.5,55.5,47,49.5,50,44,55,46.5,48,46.5,53.5,51,50,50]},"wait":{"mean":7.137957117138695,"std":0.878357366704121},"switches":43.86666666666667,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.0000017924544080116789,"n":30,"aBetter":true},"fixed|maxpressure":{"p":0.0000017800991405358957,"n":30,"aBetter":false},"actuated|fixed":{"p":0.0004593054313286604,"n":27,"aBetter":true},"actuated|webster":{"p":0.0000018082827204501939,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.00023334995265833491,"n":27,"aBetter":false},"maxpressure|webster":{"p":0.000001798094049654253,"n":30,"aBetter":true}}},"2x3|rush":{"level":"2x3","scen":"rush","ctrl":{"fixed":{"thr":{"mean":59.13333333333333,"std":2.4702831519027755,"ci":[58.21101801576609,60.05564865090057],"median":59.5,"values":[60.5,56,61,60,54.5,60,59,61,64.5,58.5,58,59.5,61,57,59,58,60.5,62,53.5,59.5,63,60.5,61,56,58.5,56,58.5,61.5,59.5,56.5]},"wait":{"mean":12.174766962654955,"std":0.8709710856991676},"switches":54,"ambDelay":null},"webster":{"thr":{"mean":48.233333333333334,"std":3.736431391077573,"ci":[46.83828357866232,49.62838308800435],"median":48.25,"values":[51.5,46.5,54,45.5,43,48,43,52,46.5,40,53.5,51,47.5,50,51,53.5,49.5,48.5,42.5,49.5,47,48,54,49,53,44.5,49,44.5,45,46.5]},"wait":{"mean":11.409731725907518,"std":1.377896583997921},"switches":12,"ambDelay":null},"actuated":{"thr":{"mean":61.86666666666667,"std":3.641081057099363,"ci":[60.50721731411778,63.22611601921555],"median":61.75,"values":[63,57.5,70.5,65.5,59,59,60.5,65.5,67,56,59.5,62.5,62,61,65,65,61.5,63,56.5,61.5,64,60.5,60,56,62.5,55.5,61.5,67.5,65,62.5]},"wait":{"mean":10.116488724294998,"std":1.5623689338952302},"switches":34.86666666666667,"ambDelay":null},"maxpressure":{"thr":{"mean":65.85,"std":3.615460098540424,"ci":[64.50011659640374,67.19988340359625],"median":65.75,"values":[69,61.5,69.5,69.5,62,67,66,72,69.5,63,70,65.5,67.5,60,65,70,64.5,67.5,60.5,65.5,67,71.5,65.5,58,68,60,67,65.5,63.5,64.5]},"wait":{"mean":7.612191616801557,"std":0.6391393309943926},"switches":42.36666666666667,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.0000018060144184595117,"n":30,"aBetter":true},"fixed|maxpressure":{"p":0.0000017857063301374154,"n":30,"aBetter":false},"actuated|fixed":{"p":0.00004230476372746317,"n":28,"aBetter":true},"actuated|webster":{"p":0.0000018003540487310232,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.00000818865581919681,"n":29,"aBetter":false},"maxpressure|webster":{"p":0.0000018026164174678172,"n":30,"aBetter":true}}},"2x3|event":{"level":"2x3","scen":"event","ctrl":{"fixed":{"thr":{"mean":40.03333333333333,"std":3.69046612637009,"ci":[38.65544536340877,41.411221303257896],"median":39.75,"values":[39,42,42.5,47,42.5,40,38.5,36,40,38,45.5,33.5,47,37,40.5,45,39.5,34,33,43.5,39,39,44.5,38.5,41,39,36,40.5,37.5,42]},"wait":{"mean":11.119235922402689,"std":0.5426768919044398},"switches":54,"ambDelay":null},"webster":{"thr":{"mean":35.55,"std":3.2253040487520797,"ci":[34.34578690172245,36.754213098277546],"median":35.75,"values":[35,39.5,36.5,40.5,35.5,37,30,30,39,33.5,35.5,29,39.5,36,37,34.5,37,30.5,36.5,40,34,33,39.5,32.5,36,36,34.5,33.5,34.5,41]},"wait":{"mean":17.851338724178266,"std":2.205393757951708},"switches":12,"ambDelay":null},"actuated":{"thr":{"mean":41.766666666666666,"std":4.052954080866103,"ci":[40.253438667965334,43.279894665368],"median":42.5,"values":[39,50,45.5,44.5,43,42,39,33.5,43,32.5,43.5,36.5,47.5,44.5,45,47.5,42,36.5,38,43.5,40,42.5,42.5,41.5,40.5,46,36.5,41,43,43]},"wait":{"mean":9.567444401094608,"std":1.6964567627398381},"switches":38,"ambDelay":null},"maxpressure":{"thr":{"mean":44.483333333333334,"std":4.522898318048097,"ci":[42.79464497575713,46.17202169090954],"median":43.75,"values":[44,48,47.5,49.5,49.5,46.5,41,41.5,42.5,39.5,49.5,36,52.5,41,48,52,46.5,37.5,36.5,49,40,43.5,40,43.5,49,42,42.5,42.5,46,47.5]},"wait":{"mean":7.80786361048078,"std":0.9436240893617749},"switches":40.4,"ambDelay":null}},"tests":{"fixed|webster":{"p":0.00000564363932475942,"n":30,"aBetter":true},"fixed|maxpressure":{"p":0.000006866210640943393,"n":30,"aBetter":false},"actuated|fixed":{"p":0.0038865551643421092,"n":28,"aBetter":true},"actuated|webster":{"p":0.0000019974860070437472,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.0005349819606905726,"n":29,"aBetter":false},"maxpressure|webster":{"p":0.0000026533105810244706,"n":29,"aBetter":true}}},"2x3|emergency":{"level":"2x3","scen":"emergency","ctrl":{"fixed":{"thr":{"mean":53.46666666666667,"std":2.612745066325682,"ci":[52.49116116896118,54.44217216437216],"median":53.75,"values":[52,50.5,55,54.5,50,56,53,57.5,52,48.5,52,55,56,52.5,52,57.5,54.5,57.5,49,51.5,54.5,52,54.5,51.5,54,49,56.5,56,53.5,56]},"wait":{"mean":11.17353329194223,"std":0.5328755527223088},"switches":54,"ambDelay":{"mean":45.03222222222221,"std":6.5993912989942745}},"webster":{"thr":{"mean":41.95,"std":2.252776065213762,"ci":[41.10889404403092,42.79110595596909],"median":42,"values":[42.5,40,44.5,41,40.5,45.5,39,44,44.5,37,44,45,40.5,42,45,45.5,42.5,44,38.5,41,42,40.5,42,40.5,42.5,41,40,38.5,43,42]},"wait":{"mean":20.46318334400302,"std":1.504825493387322},"switches":12,"ambDelay":{"mean":41.88888888888887,"std":14.76471407136607}},"actuated":{"thr":{"mean":53.13333333333333,"std":4.154211268624626,"ci":[51.58229952471441,54.68436714195226],"median":53.5,"values":[44.5,54.5,60.5,57,53.5,53.5,51,52,54.5,53,53.5,56,57,50.5,53,56,53,63,48,44.5,56.5,48.5,58.5,50,51.5,48,54.5,50.5,54,53.5]},"wait":{"mean":10.850475967444252,"std":1.694974659408136},"switches":35.56666666666667,"ambDelay":{"mean":43.96888888888888,"std":11.201715796323757}},"maxpressure":{"thr":{"mean":58.46666666666667,"std":3.0227109701715444,"ci":[57.33809457313143,59.59523876020191],"median":58.5,"values":[59.5,56,61,61.5,56.5,57,54.5,60,60.5,53,61.5,61.5,65.5,55.5,59.5,58,60,64.5,55,57.5,59,57.5,58,55,57.5,52.5,58.5,60.5,58.5,59]},"wait":{"mean":7.647766915652252,"std":0.8882510502536006},"switches":45.63333333333333,"ambDelay":{"mean":40.36888888888888,"std":9.339081152961956}}},"tests":{"fixed|webster":{"p":0.0000017500736118059024,"n":30,"aBetter":true},"fixed|maxpressure":{"p":0.00000179696493840531,"n":30,"aBetter":false},"actuated|fixed":{"p":0.6577198016952235,"n":30,"aBetter":false},"actuated|webster":{"p":0.000001798094049654253,"n":30,"aBetter":true},"actuated|maxpressure":{"p":0.000003143614234701886,"n":29,"aBetter":false},"maxpressure|webster":{"p":0.0000017600347779200831,"n":30,"aBetter":true}}}}};
+
+</script>
+<script>
+/**
+ * Traffic Shift - procedural "orthophoto" background: an aerial view of the city (roofs, parks,
+ * parking lots, fields, trees, sidewalks, crosswalks) drawn once per map size and theme.
+ * The layout is seeded from the map size, so a given level always looks the same.
+ */
+(function (root, factory) {
+  root.TS = root.TS || {};
+  root.TS.background = factory(root.TS.core);
+})(typeof self !== 'undefined' ? self : this, function (core) {
+  'use strict';
+  const CFG = core.CFG;
+
+  const ROOFS = [['#b6b1a8', '#a29d95'], ['#a7664b', '#8f5640'], ['#8c9399', '#79808a'], ['#c8c0b2', '#b4ac9d'],
+    ['#5f6b73', '#505b62'], ['#d6cfc2', '#c3bbad'], ['#9b7b63', '#876a55']];
+  const CANOPY = ['#3f6b34', '#4f7d3d', '#35592e', '#5d8a45', '#2f5129'];
+  const CARCOL = ['#c2c7cc', '#2b2f36', '#a33b32', '#e8e8e8', '#3d6fb0', '#d9c46a', '#5b6770'];
+
+  /**
+   * net: the network; view: { pad, scale, dpr, WW, HH } (world units are metres);
+   * px: { w, h } canvas size in device pixels; dark: boolean. Returns a canvas.
+   */
+  function build(net, view, px, dark) {
+    const canvas = document.createElement('canvas');
+    canvas.width = px.w; canvas.height = px.h;
+    const g = canvas.getContext('2d');
+    const pad = view.pad, E = CFG.E, D = CFG.D, half = CFG.box / 2, sw = 3.5;
+    const k = view.dpr * view.scale;
+    const rnd = core.mulberry32(net.R * 100 + net.C * 10 + 7);
+
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.fillStyle = '#6d8250'; g.fillRect(0, 0, view.WW, view.HH);
+    g.translate(pad, pad);
+    const X0 = -pad, X1 = net.W + pad, Y0 = -pad, Y1 = net.H + pad;
+
+    function R(x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+    function C(x, y, r, c) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.fill(); }
+    function tree(x, y, r) {
+      C(x + r * 0.35, y + r * 0.45, r * 1.02, 'rgba(0,0,0,.26)');
+      C(x, y, r, CANOPY[(rnd() * CANOPY.length) | 0]);
+      C(x - r * 0.28, y - r * 0.3, r * 0.55, 'rgba(255,255,255,.13)');
+    }
+
+    const xs = [], ys = [];
+    for (let c = 0; c < net.C; c++) xs.push(E + c * D);
+    for (let r = 0; r < net.R; r++) ys.push(E + r * D);
+    function intervals(lines, a, b) {
+      const out = []; let prev = a; const edge = half + sw;
+      lines.forEach(function (l) { out.push([prev, l - edge]); prev = l + edge; });
+      out.push([prev, b]);
+      return out;
+    }
+
+    function parcel(x, y, w, h) {
+      if (w < 8 || h < 8) return;
+      const t = rnd();
+      if (t < 0.56) { // buildings
+        R(x, y, w, h, '#8e9087');
+        const ls = 19 + rnd() * 7, cols = Math.max(1, Math.floor(w / ls)), rows = Math.max(1, Math.floor(h / ls));
+        const lw = w / cols, lh = h / rows;
+        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+          const gap = 2.2 + rnd() * 2;
+          const ox = x + i * lw + gap, oy = y + j * lh + gap;
+          const bw = lw - 2 * gap - rnd() * lw * 0.28, bh = lh - 2 * gap - rnd() * lh * 0.28;
+          if (bw < 5 || bh < 5) continue;
+          if (rnd() < 0.12) { tree(ox + bw / 2, oy + bh / 2, 3 + rnd() * 2); continue; }
+          R(ox + 1.6, oy + 1.6, bw, bh, 'rgba(0,0,0,.30)');
+          const rf = ROOFS[(rnd() * ROOFS.length) | 0];
+          if (bw >= bh) { R(ox, oy, bw / 2, bh, rf[0]); R(ox + bw / 2, oy, bw / 2, bh, rf[1]); }
+          else { R(ox, oy, bw, bh / 2, rf[0]); R(ox, oy + bh / 2, bw, bh / 2, rf[1]); }
+          if (rnd() < 0.35) R(ox + bw * 0.6, oy + bh * 0.25, 2.2, 2.2, 'rgba(60,60,60,.55)');
+        }
+      } else if (t < 0.78) { // park
+        R(x, y, w, h, '#6f8a4e');
+        g.strokeStyle = '#cdbf9c'; g.lineWidth = 1.5; g.beginPath();
+        const py = y + h * (0.3 + rnd() * 0.4); g.moveTo(x, py);
+        for (let u = 0; u <= w; u += 6) g.lineTo(x + u, py + Math.sin(u / 14 + rnd()) * 3);
+        g.stroke();
+        const n = Math.floor(w * h / 110);
+        for (let q = 0; q < n; q++) tree(x + 2 + rnd() * (w - 4), y + 2 + rnd() * (h - 4), 2.4 + rnd() * 3);
+      } else if (t < 0.9) { // parking lot
+        R(x, y, w, h, '#74777b');
+        g.strokeStyle = 'rgba(240,240,240,.7)'; g.lineWidth = 0.3;
+        for (let yy = y + 4; yy < y + h - 3; yy += h < 40 ? 9 : 16) {
+          for (let xx = x + 2; xx < x + w - 2; xx += 2.6) { g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx, yy + 5); g.stroke(); }
+        }
+        for (let m = 0; m < w * h / 150; m++) {
+          const cx = x + 3 + rnd() * (w - 6), cy = y + 3 + rnd() * (h - 8);
+          R(cx + 0.5, cy + 0.5, 2.2, 4.4, 'rgba(0,0,0,.25)'); R(cx, cy, 2.2, 4.4, CARCOL[(rnd() * CARCOL.length) | 0]);
+        }
+      } else { // fields
+        const horiz = rnd() < 0.5, cols2 = ['#8a9a55', '#9aa662', '#a8a470', '#7f8f4c', '#9b8f5b'];
+        const len = horiz ? h : w; let pos = 0;
+        while (pos < len) {
+          const sz = Math.min(len - pos, 5 + rnd() * 5), cc = cols2[(rnd() * cols2.length) | 0];
+          if (horiz) R(x, y + pos, w, sz, cc); else R(x + pos, y, sz, h, cc);
+          pos += sz;
+        }
+      }
+    }
+    const bx = intervals(xs, X0, X1), by = intervals(ys, Y0, Y1);
+    bx.forEach(function (a) { by.forEach(function (b) { parcel(a[0], b[0], a[1] - a[0], b[1] - b[0]); }); });
+
+    // sidewalks, asphalt, markings
+    ys.forEach(function (y) { R(X0, y - half - sw, X1 - X0, 2 * (half + sw), '#b4b3ab'); });
+    xs.forEach(function (x) { R(x - half - sw, Y0, 2 * (half + sw), Y1 - Y0, '#b4b3ab'); });
+    ys.forEach(function (y) { R(X0, y - half, X1 - X0, 2 * half, '#4d5156'); });
+    xs.forEach(function (x) { R(x - half, Y0, 2 * half, Y1 - Y0, '#4d5156'); });
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 0.3;
+    ys.forEach(function (y) { [-1, 1].forEach(function (sg) { g.beginPath(); g.moveTo(X0, y + sg * (half - 0.9)); g.lineTo(X1, y + sg * (half - 0.9)); g.stroke(); }); });
+    xs.forEach(function (x) { [-1, 1].forEach(function (sg) { g.beginPath(); g.moveTo(x + sg * (half - 0.9), Y0); g.lineTo(x + sg * (half - 0.9), Y1); g.stroke(); }); });
+    g.strokeStyle = 'rgba(236,228,200,.85)'; g.lineWidth = 0.45; g.setLineDash([4, 5]);
+    ys.forEach(function (y) { g.beginPath(); g.moveTo(X0, y); g.lineTo(X1, y); g.stroke(); });
+    xs.forEach(function (x) { g.beginPath(); g.moveTo(x, Y0); g.lineTo(x, Y1); g.stroke(); });
+    g.setLineDash([]);
+    net.inters.forEach(function (i) {
+      R(i.x - half, i.y - half, 2 * half, 2 * half, '#4d5156');
+      for (let o = -half + 1.4; o < half - 1.4; o += 1.7) {
+        R(i.x + 5.4, i.y + o, 3.4, 0.85, 'rgba(255,255,255,.82)');
+        R(i.x - 8.8, i.y + o, 3.4, 0.85, 'rgba(255,255,255,.82)');
+        R(i.x + o, i.y + 5.4, 0.85, 3.4, 'rgba(255,255,255,.82)');
+        R(i.x + o, i.y - 8.8, 0.85, 3.4, 'rgba(255,255,255,.82)');
+      }
+    });
+
+    // street trees
+    function streetTrees(horizontal, line) {
+      const from = horizontal ? X0 : Y0, to = horizontal ? X1 : Y1;
+      for (let t = from + 8; t < to; t += 26 + rnd() * 8) {
+        let nearI = false;
+        net.inters.forEach(function (i) {
+          const d = horizontal ? Math.abs(i.x - t) + Math.abs(i.y - line) : Math.abs(i.y - t) + Math.abs(i.x - line);
+          if (d < 24) nearI = true;
+        });
+        if (nearI) continue;
+        [-1, 1].forEach(function (sg) {
+          if (rnd() < 0.7) {
+            const off = sg * (half + sw * 0.5);
+            if (horizontal) tree(t, line + off, 2 + rnd() * 1.2); else tree(line + off, t, 2 + rnd() * 1.2);
+          }
+        });
+      }
+    }
+    ys.forEach(function (y) { streetTrees(true, y); });
+    xs.forEach(function (x) { streetTrees(false, x); });
+
+    // film grain
+    const grains = Math.floor((X1 - X0) * (Y1 - Y0) / 6);
+    for (let z = 0; z < grains; z++) {
+      g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.045)';
+      g.fillRect(X0 + rnd() * (X1 - X0), Y0 + rnd() * (Y1 - Y0), 0.9, 0.9);
+    }
+    if (dark) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(6,12,18,.45)'; g.fillRect(0, 0, px.w, px.h); }
+    return canvas;
+  }
+
+  return { build: build };
+});
+
+</script>
+<script>
+/**
+ * Traffic Shift - two tiny canvas charts (no libraries): a multi-line chart and a bar chart with
+ * confidence-interval whiskers. Colours come from the page's CSS variables so both themes work.
+ */
+(function (root, factory) {
+  root.TS = root.TS || {};
+  root.TS.charts = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function prep(canvas) {
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.direction = 'ltr';
+    return { ctx: ctx, w: w, h: h };
+  }
+  function niceMax(v) {
+    const p = Math.pow(10, Math.floor(Math.log10(v || 1)));
+    const m = v / p, steps = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+    for (let i = 0; i < steps.length; i++) if (m <= steps[i]) return steps[i] * p;
+    return 10 * p;
+  }
+
+  /**
+   * series: [{ label, color, values: [y per x step], width?, dash? }]; xLabel / yLabel are strings.
+   */
+  function lineChart(canvas, series, opts) {
+    opts = opts || {};
+    const p = prep(canvas), ctx = p.ctx;
+    const L = 40, R = 10, T = 10, B = 28;
+    const pw = p.w - L - R, ph = p.h - T - B;
+    let n = 0, ymax = 0;
+    series.forEach(function (s) { n = Math.max(n, s.values.length); s.values.forEach(function (v) { if (v > ymax) ymax = v; }); });
+    ymax = niceMax(ymax * 1.05);
+    const X = function (i) { return L + pw * (n <= 1 ? 0 : i / (n - 1)); };
+    const Y = function (v) { return T + ph * (1 - v / ymax); };
+    ctx.font = '11px Heebo, system-ui, sans-serif';
+    ctx.fillStyle = css('--muted'); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let g = 0; g <= 4; g++) {
+      const v = ymax * g / 4, y = Y(v);
+      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+      ctx.fillText(String(Math.round(v)), L - 6, y);
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const stepX = n > 100 ? 30 : 15;
+    for (let i = 0; i < n; i += stepX) ctx.fillText(String(i), X(i), T + ph + 6);
+    series.forEach(function (s) {
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.8;
+      ctx.setLineDash(s.dash || []);
+      ctx.beginPath();
+      s.values.forEach(function (v, i) { if (i === 0) ctx.moveTo(X(i), Y(v)); else ctx.lineTo(X(i), Y(v)); });
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+    if (opts.xLabel) { ctx.fillStyle = css('--muted'); ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(opts.xLabel, p.w - R, p.h - 1); }
+  }
+
+  /** items: [{ label, value, lo, hi, color }] */
+  function barChart(canvas, items, opts) {
+    opts = opts || {};
+    const p = prep(canvas), ctx = p.ctx;
+    const L = 38, R = 8, T = 16, B = 34;
+    const pw = p.w - L - R, ph = p.h - T - B;
+    let ymax = 0;
+    items.forEach(function (it) { ymax = Math.max(ymax, it.hi != null ? it.hi : it.value); });
+    ymax = niceMax(ymax * 1.08);
+    const Y = function (v) { return T + ph * (1 - v / ymax); };
+    ctx.font = '11px Heebo, system-ui, sans-serif';
+    ctx.fillStyle = css('--muted'); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let g = 0; g <= 4; g++) {
+      const v = ymax * g / 4, y = Y(v);
+      ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+      ctx.fillText(String(Math.round(v)), L - 6, y);
+    }
+    const slot = pw / items.length, bw = Math.min(54, slot * 0.6);
+    items.forEach(function (it, i) {
+      const cx = L + slot * (i + 0.5);
+      ctx.fillStyle = it.color;
+      ctx.fillRect(cx - bw / 2, Y(it.value), bw, T + ph - Y(it.value));
+      if (it.lo != null) {
+        ctx.strokeStyle = css('--fg'); ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx, Y(it.lo)); ctx.lineTo(cx, Y(it.hi));
+        ctx.moveTo(cx - 6, Y(it.lo)); ctx.lineTo(cx + 6, Y(it.lo));
+        ctx.moveTo(cx - 6, Y(it.hi)); ctx.lineTo(cx + 6, Y(it.hi));
+        ctx.stroke();
+      }
+      ctx.fillStyle = css('--fg'); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.font = '700 12px Heebo, system-ui, sans-serif';
+      ctx.fillText(it.value.toFixed(1), cx, Y(it.hi != null ? it.hi : it.value) - 3);
+      ctx.font = '12px Heebo, system-ui, sans-serif'; ctx.fillStyle = css('--muted'); ctx.textBaseline = 'top';
+      ctx.fillText(it.label, cx, T + ph + 8);
+    });
+  }
+
+  return { lineChart: lineChart, barChart: barChart };
+});
+
+</script>
+<script>
+/**
+ * Traffic Shift - the playable part: map rendering, the round loop, the comparison with the
+ * algorithms, the star rating, the cumulative chart and the round history / export.
+ */
+(function (root, factory) {
+  root.TS = root.TS || {};
+  root.TS.game = factory(root.TS);
+})(typeof self !== 'undefined' ? self : this, function (TS) {
+  'use strict';
+  const core = TS.core, controllers = TS.controllers, runner = TS.runner, charts = TS.charts, bgmod = TS.background;
+  const CFG = core.CFG, ORDER = controllers.ORDER;
+  const $ = function (id) { return document.getElementById(id); };
+  const STORE = 'traffic-shift-rounds-v1';
+
+  function init() {
+    const cv = $('cv'), ctx = cv.getContext('2d');
+    const cfg = { level: '2x2', scen: 'rush', ctrl: 'human', dur: 120, speed: 1, seed: 11 };
+    let sim = null, running = false, finished = false, started = false, lastTs = 0, acc = 0, hover = -1, frameN = 0;
+    let bg = null, bgKey = '';
+    const view = { pad: 16, scale: 1, WW: 1, HH: 1, dpr: 1 };
+    const col = {};
+    const cache = {};              // algorithm results per configuration
+    const memCum = {};             // cumulative-exits curve of the best human round per configuration
+    let hist = [];
+    try { hist = JSON.parse(localStorage.getItem(STORE) || '[]'); } catch (e) { hist = []; }
+    function saveHist() { try { localStorage.setItem(STORE, JSON.stringify(hist.slice(-100))); } catch (e) { /* storage unavailable */ } }
+
+    // ---------- helpers ----------
+    function isDark() {
+      const c = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+      const m = /^#([0-9a-f]{6})$/i.exec(c); if (!m) return false;
+      const n = parseInt(m[1], 16);
+      return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11 < 110;
+    }
+    function colors() {
+      const cs = getComputedStyle(document.documentElement);
+      ['bg', 'surface', 'fg', 'muted', 'accent', 'go', 'stop', 'amber', 'line'].forEach(function (n) { col[n] = cs.getPropertyValue('--' + n).trim(); });
+    }
+    function palette() {
+      const d = isDark();
+      return {
+        human: d ? '#55C4A0' : '#18694F',
+        fixed: d ? '#9BB0C2' : '#6B7F94',
+        webster: d ? '#E8B24A' : '#B77D0E',
+        actuated: d ? '#B79BEF' : '#7B4BC0',
+        maxpressure: d ? '#7FB0E0' : '#2F5E8C'
+      };
+    }
+    const roundKey = function () { return [cfg.level, cfg.scen, cfg.seed, cfg.dur].join('|'); };
+    function compare() {
+      const k = roundKey();
+      if (!cache[k]) cache[k] = runner.compareAll(cfg.level, cfg.scen, cfg.dur, cfg.seed);
+      return cache[k];
+    }
+    function newSim(ctrlKey) {
+      return core.makeSim({ level: cfg.level, scen: cfg.scen, seed: cfg.seed, duration: cfg.dur, controller: ctrlKey === 'human' ? null : controllers.make(ctrlKey) });
+    }
+    function starsHtml(n) {
+      let h = '';
+      for (let i = 1; i <= 3; i++) h += '<span class="' + (i <= n ? 'on' : 'off') + '">★</span>';
+      return '<span class="stars" role="img" aria-label="' + n + ' מתוך 3 כוכבים">' + h + '</span>';
+    }
+
+    // ---------- select options ----------
+    Object.keys(core.LEVELS).forEach(function (k) { const o = document.createElement('option'); o.value = k; o.textContent = core.LEVELS[k].name; if (k === cfg.level) o.selected = true; $('level').appendChild(o); });
+    Object.keys(core.SCENARIOS).forEach(function (k) { const o = document.createElement('option'); o.value = k; o.textContent = core.SCENARIOS[k].name; if (k === cfg.scen) o.selected = true; $('scen').appendChild(o); });
+
+    // ---------- layout ----------
+    function fit() {
+      const net = sim.net, pad = view.pad;
+      view.WW = net.W + 2 * pad; view.HH = net.H + 2 * pad;
+      const wrap = $('wrap');
+      const avail = wrap.parentElement.clientWidth;
+      const cssW = Math.min(avail, view.WW * 2.6, 720);
+      const cssH = cssW * view.HH / view.WW;
+      view.dpr = window.devicePixelRatio || 1;
+      view.scale = cssW / view.WW;
+      cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
+      cv.width = Math.round(cssW * view.dpr); cv.height = Math.round(cssH * view.dpr);
+      wrap.style.width = cssW + 'px';
+      bgKey = '';
+    }
+    window.addEventListener('resize', function () { if (sim) { fit(); redrawResults(); } });
+
+    // ---------- drawing ----------
+    function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
+    function lanePos(lane, s) {
+      const E = CFG.E, D = CFG.D, off = CFG.laneOff;
+      if (lane.kind === 'H') return { x: lane.dir === 1 ? s : lane.len - s, y: E + lane.idx * D + (lane.dir === 1 ? off : -off), horiz: true };
+      return { x: E + lane.idx * D + (lane.dir === 1 ? -off : off), y: lane.dir === 1 ? s : lane.len - s, horiz: false };
+    }
+    function queues(inter) {
+      const q = [0, 0];
+      for (let a = 0; a < 2; a++) for (const x of inter.inLanes[a]) q[a] += core.approach(x.lane, x.st, CFG.detRange).q;
+      return q;
+    }
+    function draw() {
+      if (!sim) return;
+      if (frameN % 20 === 0 || !col.bg) colors();
+      frameN++;
+      const net = sim.net, pad = view.pad, k = view.dpr * view.scale;
+      const dk = isDark();
+      const key = cfg.level + '|' + cv.width + 'x' + cv.height + '|' + dk;
+      if (bgKey !== key) { bg = bgmod.build(net, view, { w: cv.width, h: cv.height }, dk); bgKey = key; }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(bg, 0, 0);
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      ctx.translate(pad, pad);
+      ctx.direction = 'ltr';
+
+      // stop-line lights
+      net.lanes.forEach(function (lane) {
+        lane.stops.forEach(function (st) {
+          const ls = core.lightState(st.inter, lane.axis);
+          ctx.fillStyle = ls === 'G' ? col.go : (ls === 'Y' ? col.amber : col.stop);
+          const p = lanePos(lane, st.s);
+          ctx.strokeStyle = 'rgba(0,0,0,.45)'; ctx.lineWidth = 0.25;
+          if (lane.kind === 'H') { ctx.fillRect(p.x - 0.9, p.y - 4.3, 1.8, 8.6); ctx.strokeRect(p.x - 0.9, p.y - 4.3, 1.8, 8.6); }
+          else { ctx.fillRect(p.x - 4.3, p.y - 0.9, 8.6, 1.8); ctx.strokeRect(p.x - 4.3, p.y - 0.9, 8.6, 1.8); }
+        });
+      });
+      // cars
+      const flash = Math.floor(sim.t * 4) % 2 === 0;
+      net.lanes.forEach(function (lane) {
+        lane.cars.forEach(function (car) {
+          const p = lanePos(lane, car.s - car.len / 2);
+          const L = car.amb ? 7.6 : 6.4, W = car.amb ? 3.8 : 3.4;
+          const bw = p.horiz ? L : W, bh = p.horiz ? W : L;
+          ctx.fillStyle = 'rgba(0,0,0,.30)'; rr(p.x - bw / 2 + 0.7, p.y - bh / 2 + 0.7, bw, bh, 1); ctx.fill();
+          if (car.amb) {
+            ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = '#C94B38'; ctx.lineWidth = 0.5;
+            rr(p.x - bw / 2, p.y - bh / 2, bw, bh, 1); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#C94B38';
+            ctx.fillRect(p.x - 0.5, p.y - 1.4, 1, 2.8); ctx.fillRect(p.x - 1.4, p.y - 0.5, 2.8, 1);
+            ctx.strokeStyle = flash ? 'rgba(201,75,56,.9)' : 'rgba(47,94,140,.9)'; ctx.lineWidth = 0.9;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 7 + (flash ? 1.5 : 0), 0, 6.2832); ctx.stroke();
+          } else {
+            ctx.fillStyle = car.v < 0.5 ? '#FFB224' : '#5AA9FF'; ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.lineWidth = 0.25;
+            rr(p.x - bw / 2, p.y - bh / 2, bw, bh, 1); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,.28)';
+            if (p.horiz) rr(p.x - 1.3, p.y - 1.1, 2.6, 2.2, 0.6); else rr(p.x - 1.1, p.y - 1.3, 2.2, 2.6, 0.6);
+            ctx.fill();
+          }
+        });
+        if (lane.pend.length) {
+          const p0 = lanePos(lane, 0), inw = lane.dir === 1 ? 1 : -1;
+          const bx = p0.horiz ? p0.x + inw * 9 : p0.x, by = p0.horiz ? p0.y : p0.y + inw * 9;
+          ctx.fillStyle = col.stop; rr(bx - 8, by - 4.5, 16, 9, 4.5); ctx.fill();
+          ctx.fillStyle = col.surface; ctx.font = '700 6.5px Heebo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('+' + lane.pend.length, bx, by + 0.3);
+        }
+      });
+      // intersection markers
+      net.inters.forEach(function (i, idx) {
+        const ph = i.phase;
+        ctx.fillStyle = 'rgba(10,16,14,.62)'; ctx.beginPath(); ctx.arc(i.x, i.y, 6.6, 0, 6.2832); ctx.fill();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = ph === 'G' ? col.go : (ph === 'Y' ? col.amber : col.stop);
+        ctx.font = '700 11px Heebo, sans-serif';
+        ctx.fillText(ph === 'R' ? '•' : (i.axis === 0 ? '↕' : '↔'), i.x, i.y + 0.5);
+        if (ph === 'G' && i.greenT < CFG.minGreen) {
+          ctx.strokeStyle = col.muted; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(i.x, i.y, 12.5, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * (i.greenT / CFG.minGreen)); ctx.stroke();
+        }
+        if (i.req) {
+          ctx.strokeStyle = col.accent; ctx.lineWidth = 1.4; ctx.setLineDash([3, 3]);
+          ctx.beginPath(); ctx.arc(i.x, i.y, 15, 0, 6.2832); ctx.stroke(); ctx.setLineDash([]);
+        }
+        if (hover === idx && cfg.ctrl === 'human' && running) {
+          ctx.strokeStyle = col.accent; ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(i.x, i.y, 17, 0, 6.2832); ctx.stroke();
+        }
+        // queue counters (what a loop detector would see): vertical | horizontal
+        const q = queues(i);
+        ctx.fillStyle = 'rgba(10,16,14,.7)'; rr(i.x + 11, i.y + 10, 34, 9, 4.5); ctx.fill();
+        ctx.font = '700 6px Heebo, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = q[0] > q[1] ? col.amber : '#E8EEEB'; ctx.fillText('↕ ' + q[0], i.x + 21, i.y + 14.6);
+        ctx.fillStyle = q[1] > q[0] ? col.amber : '#E8EEEB'; ctx.fillText('↔ ' + q[1], i.x + 36, i.y + 14.6);
+        // number badge
+        const bx = i.x + 16, by = i.y - 16;
+        ctx.fillStyle = col.surface; ctx.strokeStyle = col.accent; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(bx, by, 5.2, 0, 6.2832); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = col.fg; ctx.font = '700 6.5px Heebo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(idx + 1), bx, by + 0.4);
+      });
+    }
+
+    // ---------- HUD ----------
+    function fmt(t) { t = Math.max(0, Math.ceil(t)); const m = Math.floor(t / 60), s = t % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
+    function hud() {
+      if (!sim) return;
+      $('sTime').textContent = started ? fmt(cfg.dur - sim.t) : fmt(cfg.dur);
+      const amb = cfg.scen === 'emergency';
+      $('statAmb').hidden = !amb;
+      if (!started) {
+        $('sCars').textContent = '0'; $('sThr').textContent = '—'; $('sWait').textContent = '—'; $('sQ').textContent = '0'; $('sAmb').textContent = '—';
+        $('ambBanner').hidden = true; return;
+      }
+      $('sCars').textContent = sim.exited;
+      const r = finished ? sim.exited / (sim.t / 60) : sim.rolling();
+      $('sThr').textContent = r == null ? '—' : r.toFixed(1);
+      $('sWait').textContent = sim.exited ? (sim.totalWait / sim.exited).toFixed(1) + ' שנ׳' : '—';
+      $('sQ').textContent = sim.queued();
+      if (amb) {
+        const a = sim.amb, done = !!a && a.delay != null;
+        const delay = !a ? 0 : (done ? a.delay : Math.max(0, sim.t - a.tin - a.freeFlow));
+        $('sAmb').textContent = a ? delay.toFixed(0) + ' שנ׳' + (done ? '' : '…') : 'טרם הגיע';
+        $('ambBanner').hidden = !(a && !done && running);
+      } else { $('ambBanner').hidden = true; }
+    }
+
+    // ---------- overlay / buttons ----------
+    function setOverlay(mode, res) {
+      const ov = $('overlay');
+      $('ovStars').innerHTML = '';
+      if (mode === 'none') { ov.hidden = true; return; }
+      ov.hidden = false;
+      if (mode === 'idle') {
+        $('ovTitle').textContent = cfg.ctrl === 'human' ? 'מוכנים?' : 'צפייה באלגוריתם';
+        $('ovText').textContent = cfg.ctrl === 'human'
+          ? 'לחצו על צומת כדי להחליף את הרמזור שלו. כל החלפה עולה ' + (CFG.yellow + CFG.allred) + ' שניות שבהן אין ירוק לאף כיוון.'
+          : 'האלגוריתם ' + controllers.INFO[cfg.ctrl].name + ' ישלוט בכל הצמתים, ואתם צופים. כך רואים איך הוא מתמודד עם אותה תנועה.';
+        $('ovBtn').textContent = 'התחל סיבוב';
+      } else if (mode === 'paused') {
+        $('ovTitle').textContent = 'מושהה'; $('ovText').textContent = 'לחצו המשך כדי לחזור לסיבוב.'; $('ovBtn').textContent = 'המשך';
+      } else if (mode === 'done') {
+        $('ovTitle').textContent = res.thr.toFixed(1) + ' מכוניות בדקה';
+        if (cfg.ctrl === 'human') $('ovStars').innerHTML = starsHtml(runner.stars(res.thr, compare()));
+        $('ovText').textContent = res.exited + ' מכוניות עברו, המתנה ממוצעת ' + res.wait.toFixed(1) + ' שניות, ' + res.switches + ' החלפות.' +
+          (cfg.ctrl === 'human' ? ' ההשוואה לאלגוריתמים בצד.' : '');
+        $('ovBtn').textContent = 'סיבוב נוסף';
+      }
+    }
+    function updateButtons() {
+      $('bStart').textContent = started && !finished ? 'התחל מחדש' : 'התחל סיבוב';
+      $('bPause').disabled = !(started && !finished);
+      $('bPause').textContent = running ? 'השהה' : 'המשך';
+    }
+    function describe() {
+      const n = core.LEVELS[cfg.level].R * core.LEVELS[cfg.level].C;
+      $('ctrlDesc').textContent = cfg.ctrl === 'human'
+        ? 'אתם מחליפים: לחיצה על צומת מבקשת החלפה. החלפה אפשרית רק אחרי ' + CFG.minGreen + ' שניות ירוק, והבקשה נשמרת עד אז.'
+        : controllers.INFO[cfg.ctrl].desc;
+      $('hint').textContent = cfg.ctrl === 'human'
+        ? 'לחצו על צומת, או על מקש 1–' + n + ', כדי להחליף רמזור. המספרים הקטנים ליד כל צומת הם אורך התור בכל ציר: ↕ צפון–דרום, ↔ מזרח–מערב.'
+        : 'האלגוריתם שולט, ואתם צופים. בחרו "אתם" כדי לשחק בעצמכם.';
+      $('scenDesc').textContent = core.SCENARIOS[cfg.scen].desc;
+    }
+
+    // ---------- round flow ----------
+    function buildPreview() {
+      sim = newSim('maxpressure');
+      for (let i = 0; i < 450; i++) sim.step();
+      sim.controller = null;
+      running = false; finished = false; started = false; acc = 0;
+      fit(); setOverlay('idle'); updateButtons(); renderResults(null);
+    }
+    function start() {
+      sim = newSim(cfg.ctrl);
+      fit();
+      running = true; finished = false; started = true; acc = 0; lastTs = 0;
+      setOverlay('none'); updateButtons();
+    }
+    function finish() {
+      running = false; finished = true;
+      const r = sim.result();
+      if (cfg.ctrl === 'human') {
+        const round = {
+          when: new Date().toISOString(), who: 'human', level: cfg.level, scen: cfg.scen, seed: cfg.seed, duration: cfg.dur,
+          thr: +r.thr.toFixed(2), wait: +r.wait.toFixed(2), exited: r.exited, switches: r.switches,
+          ambDelay: r.ambDelay === null ? null : +r.ambDelay.toFixed(1), log: sim.log.slice(0, 400)
+        };
+        hist.push(round); saveHist();
+        const k = roundKey();
+        const prev = hist.filter(function (h) { return h.level === cfg.level && h.scen === cfg.scen && h.seed === cfg.seed && h.duration === cfg.dur; });
+        if (prev.every(function (h) { return h.thr <= round.thr; })) memCum[k] = r.cum;
+      }
+      setOverlay('done', r); updateButtons(); renderResults(r);
+      $('live').textContent = 'הסיבוב הסתיים: ' + r.thr.toFixed(1) + ' מכוניות בדקה.';
+    }
+
+    // ---------- results ----------
+    function mineForConfig() {
+      return hist.filter(function (h) { return h.who === 'human' && h.level === cfg.level && h.scen === cfg.scen && h.seed === cfg.seed && h.duration === cfg.dur; });
+    }
+    function renderResults() {
+      const A = compare(), pal = palette();
+      const mine = mineForConfig();
+      let best = null;
+      mine.forEach(function (h) { if (!best || h.thr > best.thr) best = h; });
+      const rows = ORDER.map(function (k) { return { key: k, label: controllers.INFO[k].name, thr: A[k].thr, wait: A[k].wait, sw: A[k].switches, color: pal[k], me: false }; });
+      if (best) rows.push({ key: 'me', label: 'אתם: הסיבוב הטוב ביותר', thr: best.thr, wait: best.wait, sw: best.switches, color: pal.human, me: true });
+      if (mine.length > 1) { const lh = mine[mine.length - 1]; if (lh !== best) rows.push({ key: 'me2', label: 'אתם: הסיבוב האחרון', thr: lh.thr, wait: lh.wait, sw: lh.switches, color: pal.human, me: true }); }
+      rows.sort(function (a, b) { return b.thr - a.thr; });
+      const mx = rows.reduce(function (m, r) { return Math.max(m, r.thr); }, 0);
+      const bars = $('bars'); bars.innerHTML = '';
+      rows.forEach(function (r, i) {
+        const d = document.createElement('div'); d.className = 'bar' + (r.me ? ' me' : '');
+        d.innerHTML = '<span class="rk"></span><span class="nm"></span><b></b><span class="track"><span class="fill"></span></span><small></small>';
+        d.querySelector('.rk').textContent = String(i + 1);
+        d.querySelector('.nm').textContent = r.label;
+        d.querySelector('b').textContent = r.thr.toFixed(1);
+        const f = d.querySelector('.fill'); f.style.width = (mx ? r.thr / mx * 100 : 0) + '%'; f.style.background = r.color;
+        d.querySelector('small').textContent = 'המתנה ממוצעת ' + r.wait.toFixed(1) + ' שנ׳ · ' + r.sw + ' החלפות';
+        bars.appendChild(d);
+      });
+      const v = $('verdict');
+      if (!best) { v.innerHTML = 'שחקו סיבוב כדי להוסיף את התוצאה שלכם. האלגוריתמים כבר חושבו על אותה תנועה.'; $('starsRow').innerHTML = ''; }
+      else {
+        const better = ORDER.filter(function (k) { return A[k].thr > best.thr; }).sort(function (a, b) { return A[a].thr - A[b].thr; });
+        const stars = runner.stars(best.thr, A);
+        $('starsRow').innerHTML = starsHtml(stars);
+        if (!better.length) v.textContent = 'ניצחתם את כל ארבעת האלגוריתמים בתנועה הזו.';
+        else {
+          const next = better[0];
+          v.innerHTML = 'מקום ' + (better.length + 1) + ' מתוך 5. כדי לעקוף את <bdi>' + controllers.INFO[next].name + '</bdi> חסרות ' + (A[next].thr - best.thr).toFixed(1) + ' מכוניות בדקה.';
+        }
+      }
+      // cumulative chart
+      const series = ORDER.map(function (k) { return { label: controllers.INFO[k].name, color: pal[k], values: A[k].cum, width: 1.6 }; });
+      const mc = memCum[roundKey()];
+      if (mc) series.push({ label: 'אתם', color: pal.human, values: mc, width: 2.6 });
+      charts.lineChart($('cumChart'), series, { xLabel: 'שניות' });
+      $('legend').innerHTML = series.map(function (s) { return '<span><i style="background:' + s.color + '"></i>' + (s.label === 'אתם' ? 'אתם (הסיבוב הטוב)' : s.label) + '</span>'; }).join('');
+      // ambulance
+      const al = $('ambLine');
+      if (cfg.scen === 'emergency') {
+        al.hidden = false;
+        const chips = ORDER.map(function (k) { return '<span class="chip"><bdi>' + controllers.INFO[k].name + '</bdi> ' + A[k].ambDelay.toFixed(0) + '</span>'; });
+        if (best && best.ambDelay != null) chips.push('<span class="chip me">אתם ' + best.ambDelay.toFixed(0) + '</span>');
+        al.innerHTML = '<b>עיכוב האמבולנס בשניות</b> (פחות = טוב יותר)<br>' + chips.join(' ');
+      } else al.hidden = true;
+      renderHistory();
+    }
+    function redrawResults() { renderResults(null); }
+    function renderHistory() {
+      const body = $('histBody'); body.innerHTML = '';
+      const last = hist.slice(-8).reverse();
+      $('histEmpty').hidden = last.length > 0;
+      $('histTable').hidden = last.length === 0;
+      last.forEach(function (h) {
+        const A = runner.compareAll(h.level, h.scen, h.duration, h.seed);
+        const tr = document.createElement('tr');
+        const cells = [core.LEVELS[h.level].name, core.SCENARIOS[h.scen].name, String(h.seed), h.thr.toFixed(1)];
+        cells.forEach(function (c) { const td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
+        const td = document.createElement('td'); td.innerHTML = starsHtml(runner.stars(h.thr, A)); tr.appendChild(td);
+        body.appendChild(tr);
+      });
+    }
+
+    // ---------- events ----------
+    function onCfg() { describe(); buildPreview(); }
+    $('bStart').addEventListener('click', start);
+    $('ovBtn').addEventListener('click', function () {
+      if (started && !finished && !running) { running = true; lastTs = 0; setOverlay('none'); updateButtons(); } else start();
+    });
+    $('bPause').addEventListener('click', function () {
+      if (!started || finished) return;
+      running = !running; lastTs = 0; setOverlay(running ? 'none' : 'paused'); updateButtons();
+    });
+    $('bReset').addEventListener('click', buildPreview);
+    $('level').addEventListener('change', function () { cfg.level = this.value; onCfg(); });
+    $('scen').addEventListener('change', function () { cfg.scen = this.value; onCfg(); });
+    $('dur').addEventListener('change', function () { cfg.dur = +this.value; onCfg(); });
+    $('seed').addEventListener('change', function () { cfg.seed = Math.max(1, Math.min(999, Math.round(+this.value || 11))); this.value = cfg.seed; onCfg(); });
+    $('seedRand').addEventListener('click', function () { cfg.seed = 1 + Math.floor(Math.random() * 999); $('seed').value = cfg.seed; onCfg(); });
+    document.querySelectorAll('input[name=ctrl]').forEach(function (el) { el.addEventListener('change', function () { cfg.ctrl = this.value; onCfg(); }); });
+    document.querySelectorAll('input[name=speed]').forEach(function (el) { el.addEventListener('change', function () { cfg.speed = +this.value; }); });
+    $('bClear').addEventListener('click', function () { hist = []; saveHist(); Object.keys(memCum).forEach(function (k) { delete memCum[k]; }); renderResults(null); });
+    $('bExport').addEventListener('click', function () {
+      const blob = new Blob([JSON.stringify(hist, null, 1)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'traffic-shift-rounds.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    });
+
+    function interAt(ev) {
+      const rect = cv.getBoundingClientRect();
+      const x = (ev.clientX - rect.left) / rect.width * view.WW - view.pad;
+      const y = (ev.clientY - rect.top) / rect.height * view.HH - view.pad;
+      let best = -1, bd = 34 * 34;
+      sim.net.inters.forEach(function (i, idx) { const d = (i.x - x) * (i.x - x) + (i.y - y) * (i.y - y); if (d < bd) { bd = d; best = idx; } });
+      return best;
+    }
+    cv.addEventListener('pointermove', function (ev) { hover = interAt(ev); cv.style.cursor = (hover >= 0 && running && cfg.ctrl === 'human') ? 'pointer' : 'default'; });
+    cv.addEventListener('pointerleave', function () { hover = -1; });
+    cv.addEventListener('pointerdown', function (ev) {
+      if (!running || cfg.ctrl !== 'human') return;
+      const idx = interAt(ev);
+      if (idx >= 0) sim.requestSwitch(sim.net.inters[idx], 'human');
+    });
+    document.addEventListener('keydown', function (ev) {
+      const tg = ev.target && ev.target.tagName;
+      if (tg === 'SELECT' || tg === 'INPUT' || tg === 'BUTTON' || tg === 'TEXTAREA') return;
+      if ($('view-play').hidden) return;
+      if (ev.key >= '1' && ev.key <= '9' && running && cfg.ctrl === 'human') {
+        const i = sim.net.inters[+ev.key - 1]; if (i) sim.requestSwitch(i, 'human');
+      } else if (ev.key === ' ') {
+        ev.preventDefault();
+        if (!started || finished) start(); else $('bPause').click();
+      }
+    });
+
+    // ---------- main loop ----------
+    function frame(ts) {
+      if (!lastTs) lastTs = ts;
+      let dt = (ts - lastTs) / 1000; lastTs = ts; if (dt > 0.5) dt = 0.5; if (dt < 0) dt = 0;
+      if (running && sim) {
+        acc += dt * cfg.speed;
+        while (acc >= CFG.dt && running) {
+          sim.step(); acc -= CFG.dt;
+          if (sim.t >= cfg.dur - 1e-9) finish();
+        }
+      }
+      if (!$('view-play').hidden) { draw(); hud(); }
+      requestAnimationFrame(frame);
+    }
+
+    describe();
+    const qp = new URLSearchParams(location.search);
+    if (qp.get('level') && core.LEVELS[qp.get('level')]) { cfg.level = qp.get('level'); $('level').value = cfg.level; }
+    if (qp.get('scen') && core.SCENARIOS[qp.get('scen')]) { cfg.scen = qp.get('scen'); $('scen').value = cfg.scen; }
+    if (qp.get('seed')) { cfg.seed = Math.max(1, Math.min(999, +qp.get('seed') || 11)); $('seed').value = cfg.seed; }
+    describe();
+    buildPreview();
+    const warm = +qp.get('warm');       // screenshots / demos: fast-forward an algorithm-driven round, then pause
+    if (warm > 0) {
+      const ctl = qp.get('ctrl') && controllers.ORDER.indexOf(qp.get('ctrl')) >= 0 ? qp.get('ctrl') : 'maxpressure';
+      sim = newSim(ctl); fit(); started = true;
+      for (let w = 0; w < warm * 10; w++) sim.step();
+      running = false; setOverlay('none'); updateButtons();
+    }
+    // demo mode for the README screenshots: a scripted player (switches an intersection when the
+    // waiting queue on the red axis is clearly longer than on the green axis) plays a whole round at once
+    if (qp.get('demo') === 'round') {
+      cfg.ctrl = 'human'; start();
+      while (running) {
+        sim.step();
+        if (sim.n % 10 === 0) {
+          sim.net.inters.forEach(function (inter) {
+            const q = queues(inter);
+            if (q[1 - inter.axis] > q[inter.axis] + 2) sim.requestSwitch(inter, 'human');
+          });
+        }
+        if (sim.t >= cfg.dur - 1e-9) finish();
+      }
+    }
+    requestAnimationFrame(frame);
+
+    return { redraw: function () { bgKey = ''; renderResults(null); }, frame: frame };
+  }
+
+  return { init: init };
+});
+
+</script>
+<script>
+/**
+ * Traffic Shift - page shell: tabs (play / benchmark / about) and the benchmark view.
+ */
+(function () {
+  'use strict';
+  const TS = window.TS;
+  const core = TS.core, controllers = TS.controllers, charts = TS.charts;
+  const ORDER = controllers.ORDER;
+  const $ = function (id) { return document.getElementById(id); };
+
+  // ---------- tabs ----------
+  const TABS = ['play', 'bench', 'about'];
+  function show(name) {
+    if (TABS.indexOf(name) < 0) name = 'play';
+    TABS.forEach(function (t) {
+      $('view-' + t).hidden = t !== name;
+      const b = $('tab-' + t);
+      b.setAttribute('aria-selected', String(t === name));
+      b.tabIndex = t === name ? 0 : -1;
+    });
+    if (name === 'bench') renderBench();
+    try { if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name); } catch (e) { /* file:// in some browsers */ }
+  }
+  TABS.forEach(function (t) { $('tab-' + t).addEventListener('click', function () { show(t); }); });
+  window.addEventListener('hashchange', function () { show(location.hash.slice(1)); });
+
+  // ---------- benchmark ----------
+  function palette() {
+    const c = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    const m = /^#([0-9a-f]{6})$/i.exec(c);
+    const n = m ? parseInt(m[1], 16) : 0xffffff;
+    const dark = ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11 < 110;
+    return dark
+      ? { fixed: '#9BB0C2', webster: '#E8B24A', actuated: '#B79BEF', maxpressure: '#7FB0E0' }
+      : { fixed: '#6B7F94', webster: '#B77D0E', actuated: '#7B4BC0', maxpressure: '#2F5E8C' };
+  }
+  Object.keys(core.LEVELS).forEach(function (k) { const o = document.createElement('option'); o.value = k; o.textContent = core.LEVELS[k].name; if (k === '2x2') o.selected = true; $('benchLevel').appendChild(o); });
+  Object.keys(core.SCENARIOS).forEach(function (k) { const o = document.createElement('option'); o.value = k; o.textContent = core.SCENARIOS[k].name; if (k === 'rush') o.selected = true; $('benchScen').appendChild(o); });
+  $('benchLevel').addEventListener('change', renderBench);
+  $('benchScen').addEventListener('change', renderBench);
+
+  function fmtP(p) { return p < 0.001 ? '< 0.001' : p.toFixed(3); }
+  function renderBench() {
+    const B = window.TS_BENCH;
+    $('benchMissing').hidden = !!B;
+    $('benchBody').hidden = !B;
+    if (!B) return;
+    $('benchMeta').textContent = B.meta.seeds + ' זרעים, ' + B.meta.duration + ' שניות לכל ריצה, אותה תנועה לכל האלגוריתמים בכל זרע. הנתונים נוצרו ב־' + B.meta.generated + '.';
+    const level = $('benchLevel').value, scen = $('benchScen').value;
+    const cell = B.cells[level + '|' + scen], pal = palette();
+    charts.barChart($('benchChart'), ORDER.map(function (k) {
+      const t = cell.ctrl[k].thr;
+      return { label: controllers.INFO[k].name, value: t.mean, lo: t.ci[0], hi: t.ci[1], color: pal[k] };
+    }));
+    const body = $('benchTable'); body.innerHTML = '';
+    const best = ORDER.slice().sort(function (a, b) { return cell.ctrl[b].thr.mean - cell.ctrl[a].thr.mean; })[0];
+    ORDER.forEach(function (k) {
+      const c = cell.ctrl[k], tr = document.createElement('tr');
+      if (k === best) tr.className = 'best';
+      const vals = [controllers.INFO[k].name, c.thr.mean.toFixed(1), '±' + ((c.thr.ci[1] - c.thr.ci[0]) / 2).toFixed(1), c.thr.median.toFixed(1), c.wait.mean.toFixed(1),
+        c.switches.toFixed(0), c.ambDelay ? c.ambDelay.mean.toFixed(0) : '–'];
+      vals.forEach(function (v, i) { const td = document.createElement('td'); td.textContent = v; if (i > 0) td.className = 'num'; tr.appendChild(td); });
+      body.appendChild(tr);
+    });
+    const tb = $('benchTests'); tb.innerHTML = '';
+    Object.keys(cell.tests).forEach(function (key) {
+      const parts = key.split('|'), t = cell.tests[key];
+      const winner = t.aBetter ? parts[0] : parts[1], loser = t.aBetter ? parts[1] : parts[0];
+      const tr = document.createElement('tr');
+      [{ html: '<bdi>' + controllers.INFO[winner].name + '</bdi> טוב יותר מ־<bdi>' + controllers.INFO[loser].name + '</bdi>' }, fmtP(t.p), t.p < 0.05 ? 'מובהק' : 'לא מובהק'].forEach(function (v, i) {
+        const td = document.createElement('td'); if (v.html) td.innerHTML = v.html; else td.textContent = v;
+        if (i === 1) td.className = 'num'; if (i === 2 && t.p < 0.05) td.className = 'sig'; tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    // overall table across all cells
+    const wins = {}, rank = {}; ORDER.forEach(function (k) { wins[k] = 0; rank[k] = 0; });
+    let n = 0;
+    Object.keys(B.cells).forEach(function (key) {
+      const c = B.cells[key];
+      const r = ORDER.slice().sort(function (a, b) { return c.ctrl[b].thr.mean - c.ctrl[a].thr.mean; });
+      wins[r[0]]++; r.forEach(function (k, i) { rank[k] += i + 1; }); n++;
+    });
+    const ob = $('benchOverall'); ob.innerHTML = '';
+    ORDER.slice().sort(function (a, b) { return rank[a] - rank[b]; }).forEach(function (k) {
+      const tr = document.createElement('tr');
+      [controllers.INFO[k].name, String(wins[k]) + ' מתוך ' + n, (rank[k] / n).toFixed(2)].forEach(function (v, i) { const td = document.createElement('td'); td.textContent = v; if (i > 0) td.className = 'num'; tr.appendChild(td); });
+      ob.appendChild(tr);
+    });
+  }
+
+  // ---------- start ----------
+  const game = TS.game.init();
+  TS.instance = game; // handy for tests and demos (game.frame(timestamp) advances the loop)
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function themeChanged() { game.redraw(); if (!$('view-bench').hidden) renderBench(); }
+  if (mq.addEventListener) mq.addEventListener('change', themeChanged);
+  new MutationObserver(themeChanged).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  window.addEventListener('resize', function () { if (!$('view-bench').hidden) renderBench(); });
+  const first = (new URLSearchParams(location.search).get('tab')) || location.hash.slice(1) || 'play';
+  show(first);
+})();
+
+</script>
+</body>
+</html>
