@@ -34,7 +34,7 @@ Mean over the 16 level × scenario cells, cars/min: **EA 46.3**, Max-pressure 45
 3. **Fair baselines:** fixed/actuated/maxpressure are tuned on seeds 101–110, disjoint from the benchmark seeds 1–30, so they are not strawmen. Webster is a formula and has nothing to tune.
 4. **Added an EA as a fifth opponent** ("option A": an algorithm of our own, with experiments). It is trained **before** the game, in simulation only.
 5. **UI wording:** the Hebrew word "זרע" for *seed* confused users; the UI says **"מספר תנועה"** instead (the README defines "זרע (seed)" once).
-6. **Repo is private**, committed under the GitHub no-reply identity. Making it public is still an open choice.
+6. **Repo is public** (made public on 2026-12-16 so the lecturer can open it), committed under the GitHub no-reply identity.
 
 ## Honest limits — keep these in the report, do not overclaim
 
@@ -57,9 +57,9 @@ Mean over the 16 level × scenario cells, cars/min: **EA 46.3**, Max-pressure 45
 | E | Simulator validation: saturation flow, sensitivity to parameters | 0.5 day | Cheap, recommended |
 | F | Robustness: train on one scenario, test on another | 0.5 day | Partly done (normal+rush → all) |
 | G | Model extensions (turns, multi-lane, green wave) | 2–4 days | Not recommended, high risk |
-| H | Polish: public repo or GitHub Pages, CI for tests, PDF report, Ziv's surname, verify citations | 0.5–1 day | Recommended |
+| H | Polish: GitHub Pages link for the game, CI for tests, PDF report, Ziv's surname, verify citations (repo is already public) | 0.5–1 day | Recommended |
 
-Recommended path: **B + D + F + H**, with E if cheap. Still to agree with Ziv: who recruits players and by when, who writes which report section, whether to ask the lecturer if an EA is expected or a bonus, and public vs private repo.
+Recommended path: **B + D + F + H**, with E if cheap. Still to agree with Ziv: who recruits players and by when, who writes which report section, and whether to ask the lecturer if an EA is expected or a bonus.
 
 ## Commands
 
@@ -87,4 +87,4 @@ If you change a controller, the simulator or the genome, re-run `npm run bench`,
 
 ## Working with git
 
-Remote `origin` is `https://github.com/NatalieBramly98/traffic-shift` (private; Ziv was added as a collaborator). Do not put e-mail addresses or ID numbers in the repo.
+Remote `origin` is `https://github.com/NatalieBramly98/traffic-shift` (public; Ziv was added as a collaborator). Since it is public, never put e-mail addresses, ID numbers or credentials in the repo.
